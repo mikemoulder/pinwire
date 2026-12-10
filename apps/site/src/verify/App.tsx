@@ -203,7 +203,7 @@ function FollowScreen({
 type Pay =
   | { kind: "idle" }
   | { kind: "paying"; via: "demo" | "wallet" }
-  | { kind: "done"; hash: string; ms: number }
+  | { kind: "done"; hash: string; ms: number; how: string }
   | { kind: "error"; msg: string };
 
 function FileScreen({
@@ -282,7 +282,7 @@ function FileScreen({
         }).then((x) => x.json());
         if (r.error) throw new Error(r.error);
         if (r.refused) throw new Error((r.checks as Check[]).map((c) => c.detail).join(" "));
-        setPay({ kind: "done", hash: r.hash, ms: r.settledMs });
+        setPay({ kind: "done", hash: r.hash, ms: r.settledMs, how: "Signed by you, relayed by the title company." });
       } else {
         const eth = (window as unknown as { ethereum?: { request: (a: { method: string; params?: unknown[] }) => Promise<any> } }).ethereum;
         if (!eth) throw new Error("No browser wallet found. Install a wallet that supports Arc testnet.");
@@ -295,8 +295,11 @@ function FileScreen({
           }),
         );
         const w = createWalletClient({ account, chain: pinwire.arc.chain, transport: custom(eth) });
-        const r = await pinwire.pay(v, w as never);
-        setPay({ kind: "done", hash: r.hash, ms: r.settledMs });
+        // One signature, bound to this file, this fingerprint and this payee, then one
+        // transaction that carries it. If the pin moves in between, USDC rejects it.
+        const signed = await pinwire.signPayment(v, w as never);
+        const r = await pinwire.submitPayment(w as never, signed);
+        setPay({ kind: "done", hash: r.hash, ms: r.settledMs, how: "Your signature names this file, document and payee only." });
       }
       run(checked);
     } catch (e) {
@@ -318,6 +321,8 @@ function FileScreen({
     const first = fails[0];
     if (first?.id === "email-address") return "This email's payment address is not the pinned one.";
     if (first?.id === "pending") return "The company's payee is being changed. Payments are frozen.";
+    if (first?.id === "control") return "Someone is trying to take over the company's payment contract.";
+    if (first?.id === "frozen") return "The title company froze this file. Nothing can be paid right now.";
     return first ? first.detail : "Verification failed.";
   }, [v, checked, fails]);
 
@@ -440,7 +445,7 @@ function FileScreen({
                         </button>
                       )}
                       <button className={`btn ${demoWallet ? "btn--ghost" : "btn--primary"}`} disabled={pay.kind === "paying"} onClick={() => doPay("wallet")}>
-                        <I.Wallet /> {pay.kind === "paying" && pay.via === "wallet" ? "Confirm in your wallet…" : "Pay with your wallet"}
+                        <I.Wallet /> {pay.kind === "paying" && pay.via === "wallet" ? "Sign in your wallet…" : "Sign and pay with your wallet"}
                       </button>
                     </>
                   )}
@@ -450,7 +455,7 @@ function FileScreen({
                 <div className="vf-paid">
                   <I.CircleCheck />
                   <span>
-                    <b>Final on Arc in {(pay.ms / 1000).toFixed(2)} s.</b>{" "}
+                    <b>Final on Arc in {(pay.ms / 1000).toFixed(2)} s.</b> {pay.how} A receipt follows on Walrus.{" "}
                     <a href={arcExplorerTx(config.arc, pay.hash)} target="_blank" rel="noreferrer">
                       View transaction <I.ExternalLink />
                     </a>
@@ -511,27 +516,53 @@ function FileScreen({
             </div>
           )}
 
-          {v && v.history.length > 0 && (
+          {v && v.audit.timeline.length > 0 && (
             <div className="vf-card">
               <div className="vf-card__head">
-                <I.History /> Revisions on Walrus
+                <I.History /> Both chains, one history
               </div>
-              <ol className="vf-revs">
-                {[...v.history].reverse().map((r) => {
-                  const doc = r.json as { payTo?: string } | null;
-                  const pinned = v.pin?.active.docHash === r.docHash;
-                  return (
-                    <li key={r.id} className={pinned ? "is-pin" : r.authorCapRevoked ? "is-bad" : ""}>
-                      <b>Rev {r.id}</b>
-                      <span>
-                        payee <code>{short(doc?.payTo)}</code> · by <code>{short(r.author)}</code>
-                        {r.authorCapRevoked ? " (revoked key)" : ""}
-                      </span>
-                      <em>{pinned ? "pinned on Arc" : r.isPublicHead ? "latest, not pinned" : "superseded"}</em>
-                    </li>
-                  );
-                })}
+              <ol className="vf-timeline">
+                {[...v.audit.timeline].reverse().map((t, i) => (
+                  <li key={i} className={`is-${t.tone}`}>
+                    <span className={`vf-chain is-${t.source}`}>{t.source === "arc" ? "Arc" : "Walrus"}</span>
+                    <span>
+                      {t.text}
+                      {t.at && <time>{t.at.toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false })}</time>}
+                    </span>
+                  </li>
+                ))}
               </ol>
+            </div>
+          )}
+
+          {v && (v.audit.receipts.length > 0 || v.audit.unreceipted.length > 0) && (
+            <div className="vf-card">
+              <div className="vf-card__head">
+                <I.FileText /> Receipts on Walrus
+              </div>
+              <ul className="vf-receipts">
+                {v.audit.receipts.map((r) => (
+                  <li key={r.revision} className={r.problem ? "is-bad" : "is-ok"}>
+                    {r.problem ? <I.CircleX /> : <I.CircleCheck />}
+                    <span>
+                      {r.receipt ? `${usdc.format(BigInt(r.receipt.amount))} USDC from ${short(r.receipt.payer)}` : `Revision ${r.revision}`}
+                      {r.problem ? `: ${r.problem}` : ", matches the payment Arc recorded"}
+                      {r.receipt && (
+                        <a href={arcExplorerTx(config.arc, r.receipt.txHash)} target="_blank" rel="noreferrer">
+                          {" "}
+                          tx <I.ExternalLink />
+                        </a>
+                      )}
+                    </span>
+                  </li>
+                ))}
+                {v.audit.unreceipted.map((e) => (
+                  <li key={`u${e.index}`} className="is-wait">
+                    <I.Clock />
+                    <span>{usdc.format(e.amount)} USDC paid on Arc; its receipt is on the way to Walrus.</span>
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
         </aside>
