@@ -8,7 +8,7 @@
 //                                            (sets up a source for a demo; Arc gas is USDC)
 import { BridgeKit } from "@circle-fin/bridge-kit";
 import { createViemAdapterFromPrivateKey } from "@circle-fin/adapter-viem-v2";
-import { planFunding, rankRoutes, bridgeRequest, scanSources, waitForArrival, usdcBalance, usdc, ARC_BRIDGE_CHAIN, SOURCE_CHAINS, type SourceChain } from "@pinwire/sdk";
+import { planFunding, quoteFunding, bridgeRequest, bridgeSteps, waitForArrival, usdcBalance, usdc, ARC_BRIDGE_CHAIN, SOURCE_CHAINS } from "@pinwire/sdk";
 import { ARC_NET, env, evm, loadDep, pinwire } from "./env.js";
 
 const args = process.argv.slice(2);
@@ -21,8 +21,7 @@ const p = pinwire();
 const buyer = evm.buyer.address;
 const kit = new BridgeKit();
 const adapter = createViemAdapterFromPrivateKey({ privateKey: env.ARC_BUYER_KEY as `0x${string}` });
-const stepLog = (r: { steps?: { name: string; state: string; txHash?: string; explorerUrl?: string }[] }) =>
-  (r.steps ?? []).map((s) => `  ${s.name.padEnd(17)} ${s.state.padEnd(8)} ${s.explorerUrl ?? s.txHash ?? ""}`).join("\n");
+const stepLog = (r: Parameters<typeof bridgeSteps>[0]) => bridgeSteps(r).map((s) => `  ${s.name.padEnd(17)} ${s.state.padEnd(8)} ${s.url ?? s.txHash ?? ""}`).join("\n");
 
 if (args.includes("--stage")) {
   const chain = args[args.indexOf("--stage") + 1];
@@ -46,27 +45,9 @@ if (need.shortfall === 0n) {
   process.exit(0);
 }
 
-const t0 = performance.now();
-const balances = await scanSources(ARC_NET, buyer);
-console.log(`scanned ${balances.length} chains in ${Math.round(performance.now() - t0)} ms`);
-
-// Fees depend on the route; estimate for every chain that holds any USDC, in parallel.
-const feeOf = new Map<string, bigint>();
-await Promise.all(
-  balances
-    .filter((b) => b.usdc > 0n)
-    .map(async (b) => {
-      try {
-        const e = await kit.estimate({ from: { adapter, chain: b.source.chain as never }, to: { recipientAddress: need.recipient, chain: ARC_BRIDGE_CHAIN[ARC_NET] as never, useForwarder: true }, amount: usdc.format(need.shortfall) });
-        const total = e.fees.reduce((a, f) => a + (f.amount ? usdc.parse(f.amount) : 0n), 0n);
-        feeOf.set(b.source.chain, total);
-        console.log(`  fee ${b.source.label}: ${e.fees.map((f) => `${f.type} ${f.amount ?? "?"}`).join(", ")}`);
-      } catch (err) {
-        console.log(`  fee ${b.source.label}: estimate failed (${(err as Error).message.split("\n")[0]})`);
-      }
-    }),
-);
-const routes = rankRoutes(need.shortfall, balances, (s: SourceChain) => feeOf.get(s.chain) ?? 0n);
+const { routes, fees, scanMs, balances } = await quoteFunding(kit, adapter, ARC_NET, need);
+console.log(`scanned ${balances.length} chains in ${scanMs} ms`);
+for (const [chain, fee] of Object.entries(fees)) console.log(`  fee from ${chain}: ${usdc.format(fee)} USDC`);
 for (const r of routes) console.log(`  ${r.usable ? "OK  " : "--  "}${r.source.label.padEnd(17)} ${usdc.format(r.usdc).padStart(8)} USDC  ${r.reason ?? `burn ${usdc.format(r.burn)}`}`);
 
 const wanted = flag("from");

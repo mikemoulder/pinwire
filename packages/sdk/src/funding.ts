@@ -164,6 +164,67 @@ export function bridgeRequest<A>(network: ArcNetwork, need: FundingNeed, route: 
   };
 }
 
+/** The slice of Circle's Bridge Kit / App Kit this module drives. */
+export interface BridgeStepLike {
+  name: string;
+  state: string;
+  txHash?: string;
+  explorerUrl?: string;
+  error?: unknown;
+}
+export interface BridgeOutcomeLike {
+  state: string;
+  steps?: BridgeStepLike[];
+}
+export interface BridgeKitLike {
+  estimate(params: never): Promise<{ fees: { type: string; amount: string | null }[] }>;
+  bridge(params: never): Promise<BridgeOutcomeLike>;
+}
+
+export interface FundingQuote {
+  need: FundingNeed;
+  balances: SourceBalance[];
+  /** total bridge fee per source chain, USDC base units, for chains that hold USDC */
+  fees: Record<string, bigint>;
+  routes: RouteOption[];
+  scanMs: number;
+}
+
+/**
+ * Everything the buyer needs to choose a route: balances on every source chain, Circle's fee
+ * for each chain that holds USDC (estimated in parallel), and the ranked routes.
+ */
+export async function quoteFunding<A>(kit: BridgeKitLike, adapter: A, network: ArcNetwork, need: FundingNeed, opts: { balances?: SourceBalance[] } = {}): Promise<FundingQuote> {
+  const t0 = Date.now();
+  const balances = opts.balances ?? (await scanSources(network, need.recipient));
+  const scanMs = Date.now() - t0;
+  const fees: Record<string, bigint> = {};
+  if (need.shortfall > 0n)
+    await Promise.all(
+      balances
+        .filter((b) => b.usdc > 0n)
+        .map(async (b) => {
+          try {
+            const e = await kit.estimate({
+              from: { adapter, chain: b.source.chain },
+              to: { recipientAddress: need.recipient, chain: ARC_BRIDGE_CHAIN[network], useForwarder: true },
+              amount: usdc.format(need.shortfall),
+            } as never);
+            fees[b.source.chain] = e.fees.reduce((a, f) => a + (f.amount ? usdc.parse(f.amount) : 0n), 0n);
+          } catch {
+            /* no quote: the route is ranked without a fee and the bridge call will say why */
+          }
+        }),
+    );
+  return { need, balances, fees, routes: rankRoutes(need.shortfall, balances, (s: SourceChain) => fees[s.chain] ?? 0n), scanMs };
+}
+
+/** Bridge result steps in one shape, for logs and the UI. */
+export function bridgeSteps(r: BridgeOutcomeLike) {
+  const steps: BridgeStepLike[] = r.steps ?? [];
+  return steps.map((s: BridgeStepLike) => ({ name: s.name, state: s.state, txHash: s.txHash ?? null, url: s.explorerUrl ?? null }));
+}
+
 /**
  * Watches the buyer's Arc balance until it covers `target`, for both routes: the bridge result
  * and the card widget's events are conveniences, the balance on Arc is the fact.
