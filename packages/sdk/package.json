@@ -12,5 +12,8 @@
   "scripts": {
     "test": "node --import tsx --test test/*.test.ts",
     "typecheck": "tsc"
+  },
+  "devDependencies": {
+    "@circle-fin/bridge-kit": "^1.17.5"
   }
 }

@@ -43,6 +43,7 @@ export * from "./morse.js";
 export * from "./abi.js";
 export * from "./evaluate.js";
 export * from "./receipts.js";
+export * from "./funding.js";
 
 export interface PinwireConfig {
   sui: SuiNetwork;
