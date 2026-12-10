@@ -49,3 +49,6 @@ Thumbs.db
 !README.md
 # >>> lock-and-load: markdown linked from README.md (generated, do not edit)
 # <<< lock-and-load: markdown linked from README.md
+
+# local agent tooling (skills, settings)
+.claude/
