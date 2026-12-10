@@ -22,9 +22,12 @@
     "receipts": "tsx scripts/receipts.ts",
     "test:sdk": "npm test -w @pinwire/sdk",
     "e2e": "tsx scripts/e2e.ts",
-    "check": "tsx scripts/check-file.ts"
+    "check": "tsx scripts/check-file.ts",
+    "fund": "tsx scripts/fund.ts"
   },
   "devDependencies": {
+    "@circle-fin/adapter-viem-v2": "^1.20.5",
+    "@circle-fin/bridge-kit": "^1.17.5",
     "@foundry-rs/forge": "^1.7.1",
     "@types/node": "^26.6.11",
     "dotenv": "^18.0.10",
