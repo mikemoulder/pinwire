@@ -168,8 +168,22 @@
 <h3>getJournal(ctx, payContract, fileNo)</h3>
 <p>The file's history from Arc in one call: each line has its kind, time, revision, actor, payee, fingerprint and amount.</p>
 
+<h2 id="funding-the-buyer-s-wallet">Funding the buyer's wallet</h2>
+<p><code>funding.ts</code> plans how a buyer's USDC reaches Arc before they pay. It never moves money to anyone but the buyer.</p>
+<div class="tbl"><table>
+  <thead><tr><th>Function</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>planFunding({ due, onArc, buyer, payee, payContract })</code></td><td>The shortfall and the only allowed recipient, the buyer. Throws <code>FundingRefused</code> if the recipient is the payee or the PinnedPay contract.</td></tr>
+    <tr><td><code>scanSources(network, address)</code></td><td>USDC and gas on every CCTP source chain in <code>SOURCE_CHAINS</code>, in parallel. A dead RPC is reported per chain.</td></tr>
+    <tr><td><code>quoteFunding(kit, adapter, network, need)</code></td><td>Scan, then Circle's fee for every chain holding USDC, then <code>rankRoutes</code>: usable first, L2s before Ethereum, each refusal explained. The fee is added to the burn so the full shortfall arrives.</td></tr>
+    <tr><td><code>bridgeRequest(network, need, route, adapter)</code></td><td>The exact <code>kit.bridge()</code> arguments: burn on the source, mint on Arc to <code>need.recipient</code> with <code>useForwarder: true</code>. The recipient comes from the plan, never the caller.</td></tr>
+    <tr><td><code>waitForArrival(ctx, who, target)</code></td><td>Polls the Arc balance until it covers the file. Both routes end here.</td></tr>
+  </tbody>
+</table></div>
+<p>The kit is Circle's Bridge Kit (or App Kit), passed in, so the SDK does not depend on it. <code>npm run fund</code> runs the whole route from the command line. Card purchases use Circle's Onramp Kit through a server route that holds the Circle key (<code>apps/site/server/onramp.ts</code>, deployed as a Cloudflare Pages Function).</p>
+
 <h2 id="tests">Tests</h2>
-<pre data-title="terminal"><code>npm run test:sdk   <span class="c"># 22 tests, about 2 s, no network</span>
+<pre data-title="terminal"><code>npm run test:sdk   <span class="c"># 39 tests, about 3 s</span>
 npm run e2e        <span class="c"># the full attack matrix live on Arc and Walrus testnet</span></code></pre>
 <p>The unit tests build a valid snapshot, tamper with one input at a time (a forged revision, a revoked author, a queued payee, a takeover, a frozen file, an orphan pin, a forged receipt, a scam email) and assert the exact checks that fail. One test recovers the payment signature and shows it only verifies for the payee it was made for.</p>
 
@@ -188,7 +202,7 @@ npm run e2e        <span class="c"># the full attack matrix live on Arc and Walr
     </nav>
   </article>
   <aside class="docs__toc" aria-label="On this page">
-    <p>On this page</p><a href="#install-and-configure">Install and configure</a><a href="#the-instructions-document">The instructions document</a><a href="#publishing-title-company">Publishing (title company)</a><a href="#verifying-buyer">Verifying (buyer)</a><a href="#tests">Tests</a><a href="#networks">Networks</a>
+    <p>On this page</p><a href="#install-and-configure">Install and configure</a><a href="#the-instructions-document">The instructions document</a><a href="#publishing-title-company">Publishing (title company)</a><a href="#verifying-buyer">Verifying (buyer)</a><a href="#funding-the-buyer-s-wallet">Funding the buyer's wallet</a><a href="#tests">Tests</a><a href="#networks">Networks</a>
   </aside>
 </main>
 <footer class="footer">

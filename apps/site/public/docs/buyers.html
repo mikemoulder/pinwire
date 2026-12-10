@@ -68,6 +68,14 @@
 <h2 id="paying">Paying</h2>
 <p>When the verdict is Safe to pay, the Pay button sends USDC to your title company's PinnedPay contract with the fingerprint you just verified. The contract pays only the pinned payee, so even a wallet address you mistyped cannot redirect the money. On Arc the payment settles in about a second and the receipt shows the transaction.</p>
 
+<h2 id="not-enough-usdc-on-arc">Not enough USDC on Arc?</h2>
+<p>Open <b>Need USDC on Arc?</b> under the amount. Verify shows what you owe, what your wallet holds on Arc and the difference, then offers two ways to make it up:</p>
+<ul>
+  <li><b>From another chain.</b> If you hold USDC on Base, Arbitrum, OP, Unichain, Polygon, Avalanche or Ethereum, Verify lists each balance and Circle's fee, and moves the difference over Circle's CCTP. You sign on the chain the USDC is on; Circle's forwarder delivers it on Arc, so you need no Arc gas. It takes about 20 seconds.</li>
+  <li><b>Card or Apple Pay.</b> Circle's on-ramp sells you USDC delivered on Arc, when the deployment has it switched on.</li>
+</ul>
+<div class="note">Top-ups always land in your own wallet. If anyone asks you to "top up" or "fund" their address instead, that is a scam: the money for your closing only ever leaves your wallet through PinnedPay, after Verify says Safe to pay.</div>
+
 <h2 id="what-the-warnings-mean">What the warnings mean</h2>
 <ul>
   <li><b>Payee change in progress:</b> the company is changing where the money goes. Payments wait until the change applies. Call them before paying.</li>
@@ -80,7 +88,7 @@
     </nav>
   </article>
   <aside class="docs__toc" aria-label="On this page">
-    <p>On this page</p><a href="#at-signing-follow-your-file">At signing: follow your file</a><a href="#when-an-email-arrives">When an email arrives</a><a href="#paying">Paying</a><a href="#what-the-warnings-mean">What the warnings mean</a>
+    <p>On this page</p><a href="#at-signing-follow-your-file">At signing: follow your file</a><a href="#when-an-email-arrives">When an email arrives</a><a href="#paying">Paying</a><a href="#not-enough-usdc-on-arc">Not enough USDC on Arc?</a><a href="#what-the-warnings-mean">What the warnings mean</a>
   </aside>
 </main>
 <footer class="footer">
