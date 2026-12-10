@@ -33,6 +33,7 @@ export async function loadConfig(): Promise<Config> {
     fileNo: dep.fileNo,
     payContract: dep.payContract as `0x${string}`,
     publicationId: dep.publicationId,
+    roles: dep.escrow ? { escrow: dep.escrow } : undefined,
     live: false,
   };
 }

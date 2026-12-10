@@ -8,5 +8,6 @@
   "ownerPublisherCapId": "0x55c6cc3c7d558b2a1d7a74aec9187155ce67e3455287157ed149905ecafd4f88",
   "staffPublisherCapId": "0xe050ece4246f0f73f2a137bcd6aff57cd96a563aaf6ff2d174e93b89d284bf79",
   "registry": "0xc8f327b3cc9d007f347f1a46188bd12f272b2cda",
-  "payContract": "0xf3d793b210be5d1971fd48487ed680d62c026818"
+  "payContract": "0xf3d793b210be5d1971fd48487ed680d62c026818",
+  "escrow": "0xDb2B42D181EcB780DAd9847A150f315e67827c53"
 }

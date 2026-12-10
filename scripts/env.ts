@@ -58,6 +58,8 @@ export type Deployment = Partial<{
   ownerPublisherCapId: string;
   staffPublisherCapId: string;
   fileNo: string;
+  /** public address the closings pay into, so static builds can label the payee */
+  escrow: `0x${string}`;
 }>;
 export const loadDep = (): Deployment => (existsSync(DEP) ? JSON.parse(readFileSync(DEP, "utf8")) : {});
 export const saveDep = (d: Deployment) => writeFileSync(DEP, JSON.stringify(d, null, 2) + "\n");
