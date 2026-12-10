@@ -12,8 +12,10 @@ WRANGLER=${WRANGLER:-"npx wrangler@4"}
 (cd apps/site && npx tsc -p . && npm run build)
 (cd apps/brindlemoor && npx tsc -p . && npx vite build)
 
-for p in pinwire:apps/site/dist brindlemoor:apps/brindlemoor/dist; do
-  name=${p%%:*}; dir=${p#*:}
-  $WRANGLER pages project list 2>/dev/null | grep -qw "$name" || $WRANGLER pages project create "$name" --production-branch main
-  $WRANGLER pages deploy "$dir" --project-name "$name" --branch main --commit-dirty=true
+# wrangler inspects the working directory and refuses the workspace root, so run it in each app.
+for p in pinwire:apps/site brindlemoor:apps/brindlemoor; do
+  name=${p%%:*}; app=${p#*:}
+  ( cd "$app"
+    $WRANGLER pages project list 2>/dev/null | grep -qw "$name" || $WRANGLER pages project create "$name" --production-branch main
+    $WRANGLER pages deploy dist --project-name "$name" --branch main --commit-dirty=true )
 done
