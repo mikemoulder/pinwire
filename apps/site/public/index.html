@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="en" data-type="software" data-radius="sharp" data-ground="sage" data-buttons="solid" data-motion>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pinwire: wire fraud protection for title companies</title>
+<meta name="description" content="Pinwire pins each closing's payment instructions on Walrus and Arc, so a buyer's USDC moves only when both chains agree on where it goes.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Pinwire: wire fraud protection for title companies">
+<meta property="og:description" content="Payment instructions stored on Walrus, fingerprinted on Arc, paid in USDC only when both match.">
+<meta property="og:image" content="share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#f8f8f8">
+<!-- <link rel="canonical" href="https://[pinwire domain]/"> -->
+<meta name="site-kind" content="software">
+<meta name="page-type" content="software">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wdth,wght@85..100,400..700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/system.css">
+<link rel="stylesheet" href="/assets/ui/cards.css">
+<link rel="stylesheet" href="/assets/motion/motion.css">
+<link rel="stylesheet" href="/assets/backgrounds/backgrounds.css">
+<link rel="stylesheet" href="/assets/layout/layout.css">
+<link rel="stylesheet" href="/assets/icons/icon.css">
+<style>
+:root {
+  --p-bg: #f8f8f8; --p-surface: #eeeeee; --p-ink: #0a0a0a; --p-muted: #6a6a6a;
+  --p-accent: #1f6b3a; --p-accent-ink: #ffffff; --p-action: #1f6b3a; --p-action-ink: #ffffff;
+  --p-inv-bg: #0a0a0a; --p-inv-surface: #171717; --p-inv-ink: #f8f8f8; --p-inv-muted: #939393;
+  --p-inv-accent: #1f6b3a; --p-inv-accent-ink: #ffffff; --p-inv-action: #1f6b3a; --p-inv-action-ink: #ffffff;
+  --font-display: "IBM Plex Sans", system-ui, sans-serif;
+  --font-text: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --display-weight: 500;
+  --display-tracking: -0.025em;
+  --display-tracking-xl: -0.035em;
+  --ly-scale: 0.98;
+}
+</style>
+<link rel="stylesheet" href="/assets/ui/base.css">
+<link rel="stylesheet" href="/assets/ui/window/fragment.css">
+<link rel="stylesheet" href="/assets/ui/code/fragment.css">
+<link rel="stylesheet" href="/assets/diagrams/diagram.css">
+<link rel="stylesheet" href="/pinwire-ui.css">
+<script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
+<script src="/assets/backgrounds/backgrounds.js"></script>
+<script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
+<link rel="modulepreload" href="/assets/moments/moments.js">
+<link rel="modulepreload" href="/assets/moments/lib.js">
+<link rel="modulepreload" href="/assets/moments/letters-assemble/moment.js">
+<style>
+  .app.ui { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); margin-top: var(--s-7); background: var(--u-bg); border: 1px solid var(--u-border); border-radius: var(--u-r); box-shadow: var(--u-shadow); }
+  .app > .app__pane { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+  .app > .app__pane + .app__pane { border-left: 1px solid var(--u-line); }
+  .app > .app__pane > .ui-panel { width: 100%; border: 0; border-radius: 0; box-shadow: none; }
+  .app > .app__pane::after { content: ""; position: absolute; inset: auto 0 0 0; height: 64px; background: linear-gradient(transparent, var(--u-bg)); pointer-events: none; }
+  @media (min-width: 1024px) and (max-width: 1279px) { .app.ui { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); } }
+  @media (max-width: 1023px) {
+    .app.ui { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+    .app > .app__pane--list { max-height: 252px; }
+    .app > .app__pane--list::after { display: none; }
+    .app .ui-win__side { display: none; }
+    .app .ui-win__body { grid-template-columns: minmax(0, 1fr); }
+    .app > .app__pane + .app__pane { border-left: 0; border-top: 1px solid var(--u-line); }
+  }
+  @media (max-width: 639px) {
+    .app.ui { grid-template-rows: minmax(0, 1fr); }
+    .app > .app__pane--list { display: none; }
+    .app > .app__pane + .app__pane { border-top: 0; }
+  }
+  #how .panel, #attacks .panel { --p-h: 300px; }
+  @media (max-width: 639px) { #how .panel { --p-h: 220px; } #attacks .panel { --p-h: 160px; } }
+  #statement .mo-la__sub { color: var(--ink); }
+  @media (max-width: 1023px) { #sdk .grid.fill { height: auto; flex: none; } #sdk .pw-code-frame { margin-top: var(--s-6); } }
+  .close--word .close__word { padding-top: .12em; line-height: .96; }
+</style>
+</head>
+<body>
+<!-- type: software
+     deal: hero split, nav nav-mega, close close-word, footer footer-statement, rhythm surface-pairs,
+     buttons solid, mark dots, radius sharp, ground sage, effect grain-gradient (hero frame)
+     palette mint-pink-accounts: an off-white ground with a green accent, the colour a cleared payment shows
+     type plex (IBM Plex Sans + Plex Mono)
+     moments: letters-assemble (#statement) -->
+
+<header class="nav">
+  <div class="wrap nav__bar">
+    <a class="skip-link" href="#top">Skip to content</a>
+    <a class="nav__logo" href="#top"><span class="mark" data-mark="dots" aria-hidden="true"></span>Pinwire</a>
+    <nav class="nav__links" aria-label="Main">
+      <div class="nav__item">
+        <a class="nav__link" href="#how">Product <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+        <div class="nav__menu">
+          <div class="wrap grid">
+            <div class="menu-col span-3">
+              <p class="t-label">Title companies</p>
+              <a href="#how">Publish instructions<span>Walrus, through Morse</span></a>
+              <a href="#how">Pin the fingerprint<span>One hash on Arc a file</span></a>
+              <a href="#attacks">Payee cooldown<span>24 hours before it applies</span></a>
+            </div>
+            <div class="menu-col span-3">
+              <p class="t-label">Buyers</p>
+              <a href="#verify">Check an email<span>Paste it, get a verdict</span></a>
+              <a href="#how">Pay in USDC<span>Settles on Arc in a second</span></a>
+            </div>
+            <a class="menu-card span-3 start-10" href="/verify/">
+              <div class="panel panel--plain"><div class="stage stage--fade-br"><div class="at-corner" style="--ax:24px;--ay:24px">
+                <div class="ui ui-panel pw-mini"><span class="pw-pill pw-pill--stop">Stop</span><span>0x8C94…8E43 is not pinned</span></div>
+              </div></div></div>
+              <span class="t-card">Live on testnet</span>
+              <span class="t-small muted">Try the scam email yourself</span>
+            </a>
+          </div>
+        </div>
+      </div>
+      <div class="nav__item"><a class="nav__link" href="#verify">Verify</a></div>
+      <div class="nav__item"><a class="nav__link" href="#attacks">Security</a></div>
+      <div class="nav__item"><a class="nav__link" href="/docs/">Docs</a></div>
+      <div class="nav__item"><a class="nav__link" href="#faq">Questions</a></div>
+    </nav>
+    <div class="nav__actions">
+      <a class="nav__link" href="/verify/">Open Verify</a>
+      <a class="btn btn--primary" href="/docs/quickstart.html">Read the quick start</a>
+    </div>
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero hero--split" data-enter aria-labelledby="hero-h">
+    <div class="wrap"><div class="hero-text grid hero__grid">
+      <div class="hero__text span-5">
+        <p class="hero__kicker"><span class="dot" aria-hidden="true"></span>US home buyers lost $173.6M to wire fraud in 2024</p>
+        <h1 id="hero-h">Wire fraud protection for title companies</h1>
+        <p class="hero__lead">Pinwire stores each closing's payment instructions on Walrus and pins their fingerprint on Arc. The buyer's USDC moves only when both chains agree.</p>
+        <div class="btn-row">
+          <a class="btn btn--primary" href="/docs/quickstart.html">Read the quick start<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+          <a class="btn btn--secondary" href="#verify">See a scam blocked</a>
+        </div>
+      </div>
+      <div class="hero__media span-6 start-7 pw-hero-frame" data-fx="grain-gradient" data-fx-seed="11">
+        <div class="ui ui-panel pw-win" role="img" aria-label="Pinwire Verify stopping a forged payment email for file BT-2026-1182">
+          <div class="pw-win__bar">
+            <span class="ui-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="pw-win__crumb"><span class="mark" data-mark="dots" aria-hidden="true"></span>Verify <i>/</i> <b>BT-2026-1182</b></span>
+            <span class="ui-spacer"></span>
+            <span class="pw-chip">Arc testnet</span>
+          </div>
+          <div class="pw-win__body">
+            <div class="pw-follow">
+              <span class="pw-label">Following</span>
+              <span class="pw-follow__name">Brindlemoor Title &amp; Escrow</span>
+              <span class="pw-chip pw-chip--ok">Verified company</span>
+            </div>
+            <div class="pw-email">
+              <span class="pw-label">Pasted email</span>
+              <p><b>Subject:</b> UPDATED wire instructions</p>
+              <p>Our bank is undergoing an audit, so we've changed our wallet address. New escrow wallet: <mark>0x8C94…8E43</mark></p>
+            </div>
+            <div class="pw-verdict pw-verdict--stop">
+              <span class="pw-verdict__icon" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg></span>
+              <span><b>Stop</b> This email's payment address is not the pinned one.</span>
+            </div>
+            <ul class="pw-checks">
+              <li class="is-pass">Walrus document matches the Arc fingerprint</li>
+              <li class="is-pass">Published by an authorised staff key</li>
+              <li class="is-fail">Email address 0x8C94…8E43 is not in revision 0</li>
+              <li class="is-warn">Pressure phrasing: "changed our wallet", "audit"</li>
+            </ul>
+          </div>
+        </div>
+        <div class="ly-float">
+          <div class="ly-float__row"><span class="ly-live">Blocked</span><span>0 USDC moved</span></div>
+          <div class="ly-float__title">PinnedPay refuses any other hash</div>
+        </div>
+      </div>
+    </div></div>
+  </section>
+
+  <section class="section" id="verify" aria-labelledby="verify-h">
+    <div class="wrap">
+      <div class="grid">
+        <h2 id="verify-h" class="span-5">Pinwire Verify checks every payment email</h2>
+        <p class="span-6 start-7">The buyer follows the file at signing. Each email they get later is compared with the document on Walrus and its fingerprint on Arc, in 13 checks that take about 1.5 seconds. <a class="link" href="/verify/">Open Pinwire Verify</a></p>
+      </div>
+      <div class="ui app fill" role="img" aria-label="Pinwire Verify: the closings a buyer follows beside the 13 checks for file BT-2026-1182" data-ui-pause-host>
+        <div class="app__pane app__pane--list">
+          <div class="ui ui-panel ui-win" data-ui="window" data-open="Checking" data-work="Checking" data-done="Paid">
+            <div class="ui-win__bar">
+              <span class="ui-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="ui-win__crumb">Verify <i>/</i> <b>Closings</b></span>
+              <span class="ui-spacer"></span>
+              <span class="ui-win__search" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg><span class="ui-win__ph">Search</span><span class="ui-kbd">/</span></span>
+            </div>
+            <div class="ui-win__body">
+              <nav class="ui-win__side" aria-hidden="true">
+                <span class="ui-win__nav is-on"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M2.5 9h3l1 1.5h3l1-1.5h3"/><path d="M2.5 9 4 3.5h8L13.5 9v3.5h-11z"/></svg>Following<em>9</em></span>
+                <span class="ui-win__nav"><svg class="ui-icon" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.5"/></svg>Due<em>3</em></span>
+                <span class="ui-win__nav"><svg class="ui-icon" viewBox="0 0 16 16"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg>Paid<em>5</em></span>
+                <span class="ui-win__label">Alerts</span>
+                <span class="ui-win__nav"><span class="ui-win__hash">#</span>Payee changes</span>
+                <span class="ui-win__nav"><span class="ui-win__hash">#</span>Blocked</span>
+              </nav>
+              <div class="ui-win__main">
+                <div class="ui-win__cols" aria-hidden="true"><span>Company</span><span>File</span><span>Status</span><span>Age</span></div>
+                <ul class="ui-win__rows">
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="2">BT</span><span class="ui-win__who">Brindlemoor</span><span class="ui-win__sub">Elm Street · BT-2026-1182</span><span class="ui-win__st is-you" data-st>Blocked</span><span class="ui-win__age">now</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="2">BT</span><span class="ui-win__who">Brindlemoor</span><span class="ui-win__sub">Alder Way · BT-2026-1181</span><span class="ui-win__st is-done" data-st>Paid</span><span class="ui-win__age">2h</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="4">RS</span><span class="ui-win__who">Ridgeway Settlement</span><span class="ui-win__sub">Cedar Lane · RS-2026-0417</span><span class="ui-win__st" data-st>Checking</span><span class="ui-win__age">5h</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="1">HE</span><span class="ui-win__who">Harbor Escrow</span><span class="ui-win__sub">Pine Court · HE-2026-2210</span><span class="ui-win__st" data-st>Checking</span><span class="ui-win__age">1d</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="3">OT</span><span class="ui-win__who">Oakline Title</span><span class="ui-win__sub">Mesa Road · OT-2026-0093</span><span class="ui-win__st is-done" data-st>Paid</span><span class="ui-win__age">2d</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="5">BL</span><span class="ui-win__who">Bayline Closings</span><span class="ui-win__sub">Shore Drive · BL-2026-1551</span><span class="ui-win__st is-done" data-st>Paid</span><span class="ui-win__age">3d</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="4">RS</span><span class="ui-win__who">Ridgeway Settlement</span><span class="ui-win__sub">Birch Avenue · RS-2026-0402</span><span class="ui-win__st is-done" data-st>Paid</span><span class="ui-win__age">4d</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="1">HE</span><span class="ui-win__who">Harbor Escrow</span><span class="ui-win__sub">Hill Street · HE-2026-2193</span><span class="ui-win__st is-done" data-st>Paid</span><span class="ui-win__age">6d</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="3">OT</span><span class="ui-win__who">Oakline Title</span><span class="ui-win__sub">Lake View · OT-2026-0088</span><span class="ui-win__st" data-st>Checking</span><span class="ui-win__age">7d</span></li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="app__pane app__pane--open">
+          <div class="ui ui-panel pw-open">
+            <div class="pw-open__head">
+              <div><span class="pw-label">BT-2026-1182 · Brindlemoor Title &amp; Escrow</span><p class="pw-open__title">Cash to close, 7.00 USDC</p></div>
+              <span class="pw-pill pw-pill--stop">Stop</span>
+            </div>
+            <ol class="pw-checks pw-checks--full">
+              <li class="is-pass"><b>Company is registered</b><span>brindlemoor → Morse publication 0x50eb…7070</span></li>
+              <li class="is-pass"><b>Company identity verified</b><span>Set by the registry operator on Arc</span></li>
+              <li class="is-pass"><b>Arc and Walrus identities match</b><span>Each names the other, both ways</span></li>
+              <li class="is-pass"><b>Instructions published</b><span>Revision 0 of 1, stored on Walrus</span></li>
+              <li class="is-pass"><b>Published by an authorised staff key</b><span>PublisherCap 0x3bcd…be81 is active</span></li>
+              <li class="is-pass"><b>Pinned on Arc</b><span>PinnedPay 0xf3d7…6818, file BT-2026-1182</span></li>
+              <li class="is-pass"><b>Walrus document matches Arc fingerprint</b><span>sha256 0x77c4…b254, revision 0</span></li>
+              <li class="is-pass"><b>Payee is consistent</b><span>Escrow 0xDb2B…7c53 on both chains</span></li>
+              <li class="is-pass"><b>No payee change in progress</b><span>Payee unchanged since signing</span></li>
+              <li class="is-pass"><b>Instructions are current</b><span>Valid until 31 December 2026</span></li>
+              <li class="is-fail"><b>Email matches pinned instructions</b><span>0x8C94…8E43 is not in revision 0</span></li>
+              <li class="is-pass"><b>File number matches</b><span>BT-2026-1182</span></li>
+              <li class="is-warn"><b>No pressure tactics</b><span>"changed our wallet", "audit", "don't call"</span></li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="how" style="--hm: 2" aria-labelledby="how-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="how-h">Pinwire in 3 steps. <span class="muted">The title company publishes, Arc enforces, the buyer pays.</span></h2>
+      </div>
+      <div class="grid">
+        <article class="card card--row card--open span-4">
+          <span class="step-num">1</span>
+          <h3>Publish instructions to Walrus</h3>
+          <p>The closing officer writes the file's payee and amount to Walrus through a Morse publication.</p>
+          <div class="panel" data-fx="grain-gradient" data-fx-seed="31">
+            <div class="stage stage--fade-b"><div class="at-rise fit" style="--fit-max:300px;--ax:max(24px, 50% - 150px);--ay:40px;--ay-sm:16px">
+              <div class="ui ui-panel pw-doc">
+                <span class="pw-label">closings / BT-2026-1182 · rev 0</span>
+                <pre><code>{
+  "amountDue": "7.00",
+  "currency": "USDC",
+  "fileNo": "BT-2026-1182",
+  "payTo": "0xDb2B…7c53",
+  "validUntil": "2026-12-31"
+}</code></pre>
+              </div>
+            </div></div>
+          </div>
+        </article>
+        <article class="card card--row card--open span-4">
+          <span class="step-num">2</span>
+          <h3>Pin the hash in PinnedPay</h3>
+          <p>The sha256 of those exact bytes is pinned in PinnedPay. A new payee waits 24 hours.</p>
+          <div class="panel" data-fx="grain-gradient" data-fx-seed="32">
+            <div class="stage stage--fade-b"><div class="at-rise fit" style="--fit-max:300px;--ax:max(24px, 50% - 150px);--ay:40px;--ay-sm:16px">
+              <div class="ui ui-panel pw-event">
+                <span class="pw-event__name">Pinned</span>
+                <dl>
+                  <div><dt>file</dt><dd>BT-2026-1182</dd></div>
+                  <div><dt>docHash</dt><dd>0x77c4…b254</dd></div>
+                  <div><dt>revision</dt><dd>0</dd></div>
+                  <div><dt>payTo</dt><dd>0xDb2B…7c53</dd></div>
+                  <div><dt>amount</dt><dd>7.00 USDC</dd></div>
+                </dl>
+              </div>
+            </div></div>
+          </div>
+        </article>
+        <article class="card card--row card--open span-4">
+          <span class="step-num">3</span>
+          <h3>Pay USDC through the pin</h3>
+          <p>The buyer pays the fingerprint, never an address. Any other hash is refused on chain.</p>
+          <div class="panel" data-fx="grain-gradient" data-fx-seed="33">
+            <div class="stage stage--fade-b"><div class="at-rise fit" style="--fit-max:300px;--ax:max(24px, 50% - 150px);--ay:40px;--ay-sm:16px">
+              <div class="ui ui-panel pw-paid">
+                <span class="pw-pill pw-pill--ok">Paid</span>
+                <p class="pw-paid__amt">7.00 <small>USDC</small></p>
+                <p class="pw-paid__meta">To escrow 0xDb2B…7c53<br>Settled in 0.93 s, block 76,565,471</p>
+              </div>
+            </div></div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="statement" data-moment="letters-assemble" aria-labelledby="statement-h">
+    <div class="wrap">
+      <h2 id="statement-h" class="mo-la__type">Two chains must agree</h2>
+      <p class="mo-la__sub">A forger has to change the document on Walrus and its fingerprint on Arc, with two different keys held by two different people, and wait out the payee cooldown.</p>
+    </div>
+  </section>
+
+  <section class="section ground-surface" id="attacks" style="--hm: 2" aria-labelledby="attacks-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="attacks-h">Four attacks Pinwire stops. <span class="muted">Each one tested live on Arc and Walrus testnet.</span></h2>
+      </div>
+      <div class="grid">
+        <article class="card card--row card--open span-3">
+            <h3>Stops a forged email</h3>
+            <p>A spoofed sender with a new wallet address fails the comparison with the pinned payee.</p>
+            <div class="panel frame--lit">
+              <div class="stage stage--fade-b"><div class="at-rise fit" style="--fit-max:262px;--ax:max(20px, 50% - 131px);--ay:32px;--ay-sm:16px">
+                <div class="ui ui-panel pw-verdict pw-verdict--stop pw-verdict--card">
+                  <span class="pw-verdict__icon" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg></span>
+                  <span><b>Stop</b> 0x8C94…8E43 is not in the pinned instructions. This is the address a scammer would use.</span>
+                </div>
+              </div></div>
+            </div>
+          </article>
+        <article class="card card--row card--open span-3">
+            <h3>Catches a stolen staff key</h3>
+            <p>A revision published with a staff key has no matching pin, so payment stops until the owner revokes it.</p>
+            <div class="panel frame--lit">
+              <div class="stage stage--fade-br"><div class="at-corner" style="--ax:24px;--ay:40px;--w:300px">
+                <ul class="ui ui-panel pw-checks pw-checks--card">
+                  <li class="is-fail">Walrus revision 1 hashes to 0xef30…99c2, but Arc pins revision 0</li>
+                  <li class="is-fail">PublisherCap 0x3bcd…be81 was revoked by the owner</li>
+                </ul>
+              </div></div>
+            </div>
+          </article>
+        <article class="card card--row card--open span-3">
+          <h3>Freezes a payee change</h3>
+          <p>A new payee waits out a cooldown on Arc, and every buyer following the file sees the countdown.</p>
+          <div class="panel frame--lit">
+            <div class="stage stage--fade-b"><div class="at-rise fit" style="--fit-max:262px;--ax:max(20px, 50% - 131px);--ay:calc(100% - 200px);--ay-sm:24px">
+              <div class="ui ui-panel pw-pending">
+                <span class="pw-label">Payee change requested</span>
+                <p class="pw-pending__time">23:59:41</p>
+                <p>Payments are frozen until it applies. Call the title company on a number you already have.</p>
+              </div>
+            </div></div>
+          </div>
+        </article>
+        <article class="card card--row card--open span-3">
+          <h3>Ignores lookalike email links</h3>
+          <p>The buyer follows the file from the QR code at signing. An email never picks the company.</p>
+          <div class="panel frame--lit">
+            <div class="stage stage--fade-br"><div class="at-corner" style="--ax:20px;--ay:24px;--w:300px">
+              <div class="ui ui-panel pw-follow pw-follow--card">
+                <span class="pw-label">Following since 10 December</span>
+                <span class="pw-follow__name">Brindlemoor Title &amp; Escrow</span>
+                <span class="pw-mono">brindlemoor · BT-2026-1182</span>
+                <span class="pw-chip pw-chip--ok">Verified company</span>
+              </div>
+            </div></div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section ground-surface" id="sdk" aria-labelledby="sdk-h">
+    <div class="wrap">
+      <div class="grid fill">
+        <div class="span-5 stack-4">
+          <h2 id="sdk-h">One SDK for both sides of the closing</h2>
+          <p>Title companies call <code>publishInstructions</code> from their closing software. Buyers and banks call <code>verify</code> and <code>pay</code>. Both run in TypeScript against Arc and Walrus directly, with no Pinwire server in the path.</p>
+          <a class="link" href="/docs/sdk.html">Read the SDK reference</a>
+          <div class="pw-tools" aria-label="Works with">
+            <p class="t-label muted">Works with</p>
+            <ul>
+              <li><img data-icon="typescript" src="/assets/icons/typescript.svg" alt="" width="20" height="20">TypeScript</li>
+              <li><img data-icon="react" src="/assets/icons/react.svg" alt="" width="20" height="20">React</li>
+              <li><img data-icon="metamask" src="/assets/icons/metamask.svg" alt="" width="20" height="20">MetaMask</li>
+              <li><img data-icon="solidity" src="/assets/icons/solidity.svg" alt="" width="20" height="20">Solidity</li>
+              <li><img data-icon="npm" src="/assets/icons/npm.svg" alt="" width="20" height="20">npm</li>
+            </ul>
+          </div>
+        </div>
+        <div class="span-6 start-7 pw-code-frame">
+          <div class="ui ui-panel pw-code" role="img" aria-label="TypeScript: verify a pasted email, then pay through the pin">
+            <div class="pw-win__bar"><span class="ui-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="pw-win__crumb">pay.ts</span></div>
+<pre><code><span class="k">import</span> { Pinwire } <span class="k">from</span> <span class="s">"@pinwire/sdk"</span>;
+<span class="k">const</span> pinwire = <span class="k">new</span> Pinwire({ sui: <span class="s">"testnet"</span>, arc: <span class="s">"arc-testnet"</span>, registry });
+
+<span class="c">// title company: Walrus first, then the Arc pin</span>
+<span class="k">await</span> pinwire.publishInstructions(staff, arcAdmin, {
+  publicationId, publisherCapId,
+  instructions: { fileNo: <span class="s">"BT-2026-1182"</span>, amountDue: <span class="s">"7.00"</span>, payTo: escrow },
+});
+
+<span class="c">// buyer: 13 checks, then pay the fingerprint</span>
+<span class="k">const</span> v = <span class="k">await</span> pinwire.verify({
+  company: <span class="s">"brindlemoor"</span>, fileNo: <span class="s">"BT-2026-1182"</span>, pastedEmail,
+});
+<span class="k">if</span> (v.ok) <span class="k">await</span> pinwire.pay(v, wallet);</code></pre>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="faq" aria-labelledby="faq-h">
+    <div class="wrap">
+      <div class="grid">
+        <div class="span-5 stack-4">
+          <h2 id="faq-h">Questions</h2>
+          <p>What title companies and their buyers ask first.</p>
+          <a class="link" href="/docs/trust-model.html">Read the trust model</a>
+          <div class="ui ui-panel pw-history" role="img" aria-label="Revision history of file BT-2026-1182 on Walrus: a forged revision that Arc never pinned, then the restored one">
+            <span class="pw-label">closings / BT-2026-1182 on Walrus</span>
+            <ol>
+              <li class="is-pin"><b>Rev 2</b><span>restored by the owner</span><em>pinned on Arc</em></li>
+              <li class="is-bad"><b>Rev 1</b><span>staff key, payee 0x8C94…8E43</span><em>never pinned</em></li>
+              <li><b>Rev 0</b><span>closing officer, escrow 0xDb2B…7c53</span><em>superseded</em></li>
+            </ol>
+          </div>
+        </div>
+        <div class="faq span-6 start-7">
+          <div class="faq__item"><h3>Does the buyer need a crypto wallet?</h3><p>Yes, one that holds USDC on Arc. A card on-ramp funds it in minutes; the testnet demo uses Circle's faucet.</p></div>
+          <div class="faq__item"><h3>What if the title company's key is stolen?</h3><p>A stolen staff key cannot pin on Arc, so its document never matches. A stolen Arc key can only queue a payee change, which waits 24 hours in public.</p></div>
+          <div class="faq__item"><h3>Can the title company fix a typo?</h3><p>Yes. A correction to the same payee pins at once; only a new payee waits.</p></div>
+          <div class="faq__item"><h3>Is the buyer's data public?</h3><p>The instructions are public by design: a file number, an amount and an escrow address. No names or bank details are stored.</p></div>
+          <div class="faq__item"><h3>Is it live on mainnet?</h3><p>Not yet. The contracts and the Morse publication run on Arc testnet and Walrus testnet today.</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer closing footer--statement" id="contact" aria-labelledby="close-h">
+  <div class="wrap">
+    <div class="closing__cta close--word">
+      <div class="section-head--split">
+        <div><h2 id="close-h">Pin your first closing</h2><p class="t-lead">The quick start takes a funded testnet wallet and about ten minutes.</p></div>
+        <a class="btn btn--primary" href="/docs/quickstart.html">Read the quick start<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+      </div>
+      <p class="close__word" aria-hidden="true">Pinwire</p>
+    </div>
+    <div class="closing__links">
+      <div class="grid">
+        <div class="span-4 stack-4">
+          <a class="nav__logo" href="#top"><span class="mark" data-mark="dots" aria-hidden="true"></span>Pinwire</a>
+          <p class="footer__lede">Payment instructions for home closings, stored on Walrus and enforced on Arc.</p>
+        </div>
+        <div class="span-2 footer__col"><h3>Product</h3><ul><li><a href="#how">How it works</a></li><li><a href="#attacks">Security</a></li><li><a href="/verify/">Verify</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Docs</h3><ul><li><a href="/docs/quickstart.html">Quick start</a></li><li><a href="/docs/sdk.html">SDK</a></li><li><a href="/docs/contracts.html">Contracts</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Guides</h3><ul><li><a href="/docs/title-companies.html">Title companies</a></li><li><a href="/docs/buyers.html">Buyers</a></li><li><a href="/docs/trust-model.html">Trust model</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Demo</h3><ul><li><a href="/docs/deployments.html">Deployments</a></li><li><a href="#faq">Questions</a></li></ul></div>
+      </div>
+      <div class="footer__legal">
+        <span>&copy; 2026 Pinwire</span>
+        <span class="t-small muted">Built for the Arc + Walrus Challenge. Product names and logos are trademarks of their owners.</span>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<script type="module" src="/assets/system.js"></script>
+<script type="module" src="/assets/motion/motion.js"></script>
+<script type="module" src="/assets/layout/layout.js"></script>
+<script type="module" src="/assets/diagrams/mount.js"></script>
+</body>
+</html>
