@@ -1,15 +1,38 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
-interface IERC20 {
+/// @dev The slice of Circle's FiatToken v2 (USDC on Arc) that PinnedPay uses.
+interface IUSDC {
+    function transfer(address to, uint256 amount) external returns (bool);
     function transferFrom(address from, address to, uint256 amount) external returns (bool);
+    /// EIP-3009: moves `value` from `from` to msg.sender, which must equal `to`.
+    function receiveWithAuthorization(
+        address from,
+        address to,
+        uint256 value,
+        uint256 validAfter,
+        uint256 validBefore,
+        bytes32 nonce,
+        uint8 v,
+        bytes32 r,
+        bytes32 s
+    ) external;
 }
 
 /// @title PinnedPay
 /// @notice One per company. The company pins the fingerprint (sha256) of each closing's
 ///         payment instructions, whose full text lives on Walrus via Morse. Buyers can only
-///         pay to the payee in the currently pinned instructions, and only by quoting the
-///         same fingerprint they verified off-chain. A change of payee waits out a cooldown.
+///         pay the payee in the currently pinned instructions, and only by quoting the same
+///         fingerprint and payee they verified off-chain.
+///
+///         Keys and what each can do:
+///         - admin (the escrow officer): pins instructions. A new payee waits out `cooldown`,
+///           in public, before money can reach it. Handing admin to another key waits too.
+///         - guardian (the owner's cold key): freezes a file, cancels a queued payee change,
+///           vetoes an admin hand-over. It can never pin or move money, so a stolen guardian
+///           key can delay a closing but not redirect it.
+///         A stolen admin key alone therefore cannot redirect a payment before the company,
+///         and every buyer following the file, sees it coming.
 contract PinnedPay {
     struct Pin {
         bytes32 docHash;      // sha256 of the canonical instructions JSON stored on Walrus
@@ -20,6 +43,20 @@ contract PinnedPay {
         uint256 paid;         // USDC already paid against this file
         uint64 pinnedAt;
         bool exists;
+        bool frozen;          // set by the guardian (or admin); only the guardian lifts it
+        bool closed;          // paid in full: the instructions can never change again
+    }
+
+    /// An EIP-3009 ReceiveWithAuthorization signed by the buyer, minus what PinnedPay fills in
+    /// itself (to = this contract, value = amount, nonce = paymentNonce(...)).
+    struct Authorization {
+        address from;
+        uint256 validAfter;
+        uint256 validBefore;
+        bytes32 salt;
+        uint8 v;
+        bytes32 r;
+        bytes32 s;
     }
 
     struct Pending {
@@ -32,9 +69,12 @@ contract PinnedPay {
         bool exists;
     }
 
-    IERC20 public immutable usdc;
+    IUSDC public immutable usdc;
     uint64 public immutable cooldown;
     address public admin;
+    address public guardian;
+    address public pendingAdmin;
+    uint64 public adminEffectiveAt;
     string public morsePublication;
 
     mapping(bytes32 => Pin) private pins;
@@ -42,23 +82,40 @@ contract PinnedPay {
 
     event Pinned(bytes32 indexed fileKey, string fileNo, bytes32 docHash, string blobId, uint64 revision, address payTo, uint256 amount);
     event PayeeChangeQueued(bytes32 indexed fileKey, string fileNo, bytes32 docHash, string blobId, uint64 revision, address oldPayTo, address newPayTo, uint64 effectiveAt);
-    event PayeeChangeCancelled(bytes32 indexed fileKey, string fileNo);
-    event Paid(bytes32 indexed fileKey, string fileNo, address indexed payer, address payTo, uint256 amount, bytes32 docHash, uint64 revision);
+    event PayeeChangeCancelled(bytes32 indexed fileKey, string fileNo, address by);
+    event Paid(bytes32 indexed fileKey, string fileNo, address indexed payer, address payTo, uint256 amount, bytes32 docHash, uint64 revision, bytes32 authNonce);
+    event FileClosed(bytes32 indexed fileKey, string fileNo, uint256 total);
+    event FileFrozen(bytes32 indexed fileKey, string fileNo, address by);
+    event FileUnfrozen(bytes32 indexed fileKey, string fileNo);
+    event AdminTransferQueued(address from, address to, uint64 effectiveAt);
+    event AdminTransferCancelled(address to, address by);
     event AdminTransferred(address from, address to);
+    event GuardianChanged(address from, address to);
 
     error NotAdmin();
+    error NotGuardian();
+    error NotAuthorized();
     error UnknownFile();
+    error NothingPending();
     error HashMismatch(bytes32 expected, bytes32 given);
+    error PayeeMismatch(address expected, address given);
     error PayeeChangePending(uint64 effectiveAt);
+    error FileIsFrozen();
+    error FileIsClosed();
+    error AmountBelowPaid(uint256 paid);
     error Overpayment(uint256 remaining);
     error ZeroAmount();
     error ZeroAddress();
+    error SameKey();
+    error TooEarly(uint64 effectiveAt);
     error TransferFailed();
 
-    constructor(address usdc_, address admin_, uint64 cooldown_, string memory morsePublication_) {
-        if (usdc_ == address(0) || admin_ == address(0)) revert ZeroAddress();
-        usdc = IERC20(usdc_);
+    constructor(address usdc_, address admin_, address guardian_, uint64 cooldown_, string memory morsePublication_) {
+        if (usdc_ == address(0) || admin_ == address(0) || guardian_ == address(0)) revert ZeroAddress();
+        if (admin_ == guardian_) revert SameKey();
+        usdc = IUSDC(usdc_);
         admin = admin_;
+        guardian = guardian_;
         cooldown = cooldown_;
         morsePublication = morsePublication_;
     }
@@ -68,13 +125,27 @@ contract PinnedPay {
         _;
     }
 
+    modifier onlyGuardian() {
+        if (msg.sender != guardian) revert NotGuardian();
+        _;
+    }
+
     function fileKey(string memory fileNo) public pure returns (bytes32) {
         return keccak256(bytes(fileNo));
     }
 
+    /// @notice The EIP-3009 nonce a buyer signs to pay `fileNo`. It commits to this chain,
+    ///         this contract, the file, the document fingerprint and the payee, so the one
+    ///         signature is only valid for exactly the instructions the buyer verified.
+    function paymentNonce(string calldata fileNo, bytes32 docHash, address payTo, bytes32 salt) public view returns (bytes32) {
+        return keccak256(abi.encode(block.chainid, address(this), fileKey(fileNo), docHash, payTo, salt));
+    }
+
+    // ── pinning ─────────────────────────────────────────────────────────────
+
     /// @notice Pin (or re-pin) a closing's instructions.
-    ///         Same payee: takes effect immediately (e.g. corrected amount or date).
-    ///         New payee: queued behind the cooldown, visible to everyone meanwhile.
+    ///         Same payee: takes effect immediately (e.g. corrected amount or date) and drops
+    ///         any queued payee change. New payee: queued behind the cooldown, in public.
     function pin(string calldata fileNo, bytes32 docHash, string calldata blobId, uint64 revision, address payTo, uint256 amount)
         external
         onlyAdmin
@@ -83,6 +154,8 @@ contract PinnedPay {
         bytes32 k = fileKey(fileNo);
         _promote(k, fileNo);
         Pin storage p = pins[k];
+        if (p.closed) revert FileIsClosed();
+        if (amount < p.paid) revert AmountBelowPaid(p.paid);
 
         if (!p.exists || p.payTo == payTo) {
             p.docHash = docHash;
@@ -92,12 +165,12 @@ contract PinnedPay {
             p.amount = amount;
             p.pinnedAt = uint64(block.timestamp);
             p.exists = true;
-            // a same-payee re-pin supersedes any queued payee change
             if (pendings[k].exists) {
                 delete pendings[k];
-                emit PayeeChangeCancelled(k, fileNo);
+                emit PayeeChangeCancelled(k, fileNo, msg.sender);
             }
             emit Pinned(k, fileNo, docHash, blobId, revision, payTo, amount);
+            _closeIfPaid(k, fileNo, p);
         } else {
             uint64 eff = uint64(block.timestamp) + cooldown;
             pendings[k] = Pending(docHash, blobId, revision, payTo, amount, eff, true);
@@ -105,11 +178,14 @@ contract PinnedPay {
         }
     }
 
-    function cancelPending(string calldata fileNo) external onlyAdmin {
+    /// @notice Drop a queued payee change. The guardian can do this too, so a stolen admin
+    ///         key cannot keep a change alive against the owner.
+    function cancelPending(string calldata fileNo) external {
+        if (msg.sender != admin && msg.sender != guardian) revert NotAuthorized();
         bytes32 k = fileKey(fileNo);
-        if (!pendings[k].exists) revert UnknownFile();
+        if (!pendings[k].exists) revert NothingPending();
         delete pendings[k];
-        emit PayeeChangeCancelled(k, fileNo);
+        emit PayeeChangeCancelled(k, fileNo, msg.sender);
     }
 
     /// @notice Anyone may promote a matured payee change (also happens lazily on pay/pin).
@@ -117,31 +193,84 @@ contract PinnedPay {
         _promote(fileKey(fileNo), fileNo);
     }
 
-    /// @notice Pay USDC against a closing. The caller must quote the fingerprint it verified
-    ///         against Walrus; a stale or forged document is rejected.
-    function pay(string calldata fileNo, bytes32 docHash, uint256 amount) external {
-        if (amount == 0) revert ZeroAmount();
+    // ── guardian controls ───────────────────────────────────────────────────
+
+    function freeze(string calldata fileNo) external {
+        if (msg.sender != admin && msg.sender != guardian) revert NotAuthorized();
         bytes32 k = fileKey(fileNo);
-        _promote(k, fileNo);
-        Pin storage p = pins[k];
-        if (!p.exists) revert UnknownFile();
-        Pending storage q = pendings[k];
-        if (q.exists) revert PayeeChangePending(q.effectiveAt);
-        if (p.docHash != docHash) revert HashMismatch(p.docHash, docHash);
-        uint256 remaining = p.amount - p.paid;
-        if (amount > remaining) revert Overpayment(remaining);
-        p.paid += amount;
-        if (!usdc.transferFrom(msg.sender, p.payTo, amount)) revert TransferFailed();
-        emit Paid(k, fileNo, msg.sender, p.payTo, amount, docHash, p.revision);
+        if (!pins[k].exists) revert UnknownFile();
+        pins[k].frozen = true;
+        emit FileFrozen(k, fileNo, msg.sender);
     }
 
-    function transferAdmin(address to) external onlyAdmin {
+    function unfreeze(string calldata fileNo) external onlyGuardian {
+        bytes32 k = fileKey(fileNo);
+        if (!pins[k].exists) revert UnknownFile();
+        pins[k].frozen = false;
+        emit FileUnfrozen(k, fileNo);
+    }
+
+    function setGuardian(address to) external onlyGuardian {
         if (to == address(0)) revert ZeroAddress();
-        emit AdminTransferred(admin, to);
-        admin = to;
+        if (to == admin) revert SameKey();
+        emit GuardianChanged(guardian, to);
+        guardian = to;
     }
 
-    // ── views ────────────────────────────────────────────────────────────────
+    // ── admin hand-over, behind the same cooldown ───────────────────────────
+
+    function proposeAdmin(address to) external onlyAdmin {
+        if (to == address(0)) revert ZeroAddress();
+        if (to == guardian) revert SameKey();
+        pendingAdmin = to;
+        adminEffectiveAt = uint64(block.timestamp) + cooldown;
+        emit AdminTransferQueued(admin, to, adminEffectiveAt);
+    }
+
+    function cancelAdminTransfer() external {
+        if (msg.sender != admin && msg.sender != guardian) revert NotAuthorized();
+        if (pendingAdmin == address(0)) revert NothingPending();
+        emit AdminTransferCancelled(pendingAdmin, msg.sender);
+        pendingAdmin = address(0);
+        adminEffectiveAt = 0;
+    }
+
+    function acceptAdmin() external {
+        if (pendingAdmin == address(0) || msg.sender != pendingAdmin) revert NotAuthorized();
+        if (block.timestamp < adminEffectiveAt) revert TooEarly(adminEffectiveAt);
+        emit AdminTransferred(admin, pendingAdmin);
+        admin = pendingAdmin;
+        pendingAdmin = address(0);
+        adminEffectiveAt = 0;
+    }
+
+    // ── paying ──────────────────────────────────────────────────────────────
+
+    /// @notice Pay with a prior USDC approval. The caller quotes the fingerprint and payee it
+    ///         verified against Walrus; anything stale or forged is rejected.
+    function pay(string calldata fileNo, bytes32 docHash, address payTo, uint256 amount) external {
+        (bytes32 k, Pin storage p) = _admit(fileNo, docHash, payTo, amount);
+        if (!usdc.transferFrom(msg.sender, p.payTo, amount)) revert TransferFailed();
+        emit Paid(k, fileNo, msg.sender, p.payTo, amount, docHash, p.revision, bytes32(0));
+        _closeIfPaid(k, fileNo, p);
+    }
+
+    /// @notice Pay with one EIP-3009 signature from `from`, submitted by anyone (the buyer, or
+    ///         the title company as a relayer). The signed nonce is `paymentNonce(...)`, so the
+    ///         USDC contract itself rejects the signature unless the pin still holds the same
+    ///         document and payee the buyer signed for.
+    function payWithAuthorization(string calldata fileNo, bytes32 docHash, address payTo, uint256 amount, Authorization calldata auth)
+        external
+    {
+        (bytes32 k, Pin storage p) = _admit(fileNo, docHash, payTo, amount);
+        bytes32 nonce = keccak256(abi.encode(block.chainid, address(this), k, docHash, payTo, auth.salt));
+        usdc.receiveWithAuthorization(auth.from, address(this), amount, auth.validAfter, auth.validBefore, nonce, auth.v, auth.r, auth.s);
+        if (!usdc.transfer(payTo, amount)) revert TransferFailed();
+        emit Paid(k, fileNo, auth.from, payTo, amount, docHash, p.revision, nonce);
+        _closeIfPaid(k, fileNo, p);
+    }
+
+    // ── views ───────────────────────────────────────────────────────────────
 
     /// @return active the pin a payment would use right now (a matured pending change counts)
     /// @return pending a payee change still inside its cooldown (exists == false if none)
@@ -158,6 +287,38 @@ contract PinnedPay {
             active.pinnedAt = pending.effectiveAt;
             active.exists = true;
             delete pending;
+        }
+    }
+
+    // ── internals ───────────────────────────────────────────────────────────
+
+    /// Every rule a payment must pass, in one place. Accounting happens here, before any
+    /// external call, so a reverting transfer unwinds it.
+    function _admit(string calldata fileNo, bytes32 docHash, address payTo, uint256 amount)
+        internal
+        returns (bytes32 k, Pin storage p)
+    {
+        if (amount == 0) revert ZeroAmount();
+        k = fileKey(fileNo);
+        _promote(k, fileNo);
+        p = pins[k];
+        if (!p.exists) revert UnknownFile();
+        if (p.closed) revert FileIsClosed();
+        if (p.frozen) revert FileIsFrozen();
+        Pending storage q = pendings[k];
+        if (q.exists) revert PayeeChangePending(q.effectiveAt);
+        if (p.docHash != docHash) revert HashMismatch(p.docHash, docHash);
+        if (p.payTo != payTo) revert PayeeMismatch(p.payTo, payTo);
+        uint256 remaining = p.amount - p.paid;
+        if (amount > remaining) revert Overpayment(remaining);
+        p.paid += amount;
+    }
+
+    function _closeIfPaid(bytes32 k, string calldata fileNo, Pin storage p) internal {
+        if (!p.closed && p.amount > 0 && p.paid == p.amount) {
+            p.closed = true;
+            if (pendings[k].exists) delete pendings[k];
+            emit FileClosed(k, fileNo, p.paid);
         }
     }
 

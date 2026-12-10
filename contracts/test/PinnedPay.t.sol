@@ -3,32 +3,7 @@ pragma solidity ^0.8.28;
 
 import {PinnedPay} from "../src/PinnedPay.sol";
 import {PinwireRegistry} from "../src/PinwireRegistry.sol";
-
-// Minimal cheatcode surface, so the tests need no forge-std dependency.
-interface Vm {
-    function prank(address) external;
-    function startPrank(address) external;
-    function stopPrank() external;
-    function warp(uint256) external;
-    function expectRevert(bytes calldata) external;
-    function expectRevert(bytes4) external;
-}
-
-contract MockUSDC {
-    mapping(address => uint256) public balanceOf;
-    mapping(address => mapping(address => uint256)) public allowance;
-
-    function mint(address to, uint256 a) external { balanceOf[to] += a; }
-    function approve(address s, uint256 a) external returns (bool) { allowance[msg.sender][s] = a; return true; }
-    function transferFrom(address f, address t, uint256 a) external returns (bool) {
-        require(allowance[f][msg.sender] >= a, "allowance");
-        require(balanceOf[f] >= a, "balance");
-        allowance[f][msg.sender] -= a;
-        balanceOf[f] -= a;
-        balanceOf[t] += a;
-        return true;
-    }
-}
+import {Vm, MockUSDC} from "./Mocks.sol";
 
 contract PinnedPayTest {
     Vm constant vm = Vm(address(uint160(uint256(keccak256("hevm cheat code")))));
@@ -36,17 +11,23 @@ contract PinnedPayTest {
     MockUSDC usdc;
     PinnedPay pp;
     address admin = address(0xA11CE);
-    address buyer = address(0xB0B);
+    address guardian = address(0x6A2D);
+    uint256 constant BUYER_KEY = 0xB0B5;
+    address buyer;
     address escrow = address(0xE5C);
     address attacker = address(0xBAD);
-    string constant FILE = "AT-2026-1182";
+    address relayer = address(0x2E1A);
+    string constant FILE = "BT-2026-1182";
     bytes32 constant H1 = keccak256("rev1");
     bytes32 constant H2 = keccak256("rev2");
     uint256 constant AMT = 70_000e6;
+    uint64 constant COOLDOWN = 60;
 
     function setUp() public {
+        vm.warp(1000);
+        buyer = vm.addr(BUYER_KEY);
         usdc = new MockUSDC();
-        pp = new PinnedPay(address(usdc), admin, 60, "0xpub");
+        pp = new PinnedPay(address(usdc), admin, guardian, COOLDOWN, "0xpub");
         usdc.mint(buyer, 100_000e6);
         vm.prank(buyer);
         usdc.approve(address(pp), type(uint256).max);
@@ -54,11 +35,33 @@ contract PinnedPayTest {
 
     function _eq(uint256 a, uint256 b, string memory m) internal pure { require(a == b, m); }
 
-    function test_pinAndPay() public {
+    function _pin(bytes32 h, address to, uint256 amt) internal {
         vm.prank(admin);
-        pp.pin(FILE, H1, "blob1", 0, escrow, AMT);
+        pp.pin(FILE, h, "blob", 0, to, amt);
+    }
+
+    /// The buyer's one signature, made for (file, docHash, payTo) as Verify would.
+    function _sign(bytes32 docHash, address payTo, uint256 amount, bytes32 salt)
+        internal
+        view
+        returns (uint8 v, bytes32 r, bytes32 s)
+    {
+        bytes32 nonce = pp.paymentNonce(FILE, docHash, payTo, salt);
+        bytes32 digest = usdc.digestFor(buyer, address(pp), amount, 0, block.timestamp + 1 hours, nonce);
+        return vm.sign(BUYER_KEY, digest);
+    }
+
+    function _payAuth(bytes32 docHash, address payTo, uint256 amount, bytes32 salt, uint8 v, bytes32 r, bytes32 s) internal {
+        vm.prank(relayer);
+        pp.payWithAuthorization(FILE, docHash, payTo, amount, PinnedPay.Authorization(buyer, 0, block.timestamp + 1 hours, salt, v, r, s));
+    }
+
+    // ── paying with an approval ─────────────────────────────────────────────
+
+    function test_pinAndPay() public {
+        _pin(H1, escrow, AMT);
         vm.prank(buyer);
-        pp.pay(FILE, H1, AMT);
+        pp.pay(FILE, H1, escrow, AMT);
         _eq(usdc.balanceOf(escrow), AMT, "escrow paid");
         _eq(usdc.balanceOf(buyer), 30_000e6, "buyer debited");
     }
@@ -70,43 +73,56 @@ contract PinnedPayTest {
     }
 
     function test_wrongHashRejected() public {
-        vm.prank(admin);
-        pp.pin(FILE, H1, "blob1", 0, escrow, AMT);
+        _pin(H1, escrow, AMT);
         vm.prank(buyer);
         vm.expectRevert(abi.encodeWithSelector(PinnedPay.HashMismatch.selector, H1, H2));
-        pp.pay(FILE, H2, AMT);
+        pp.pay(FILE, H2, escrow, AMT);
+    }
+
+    function test_wrongPayeeRejected() public {
+        _pin(H1, escrow, AMT);
+        vm.prank(buyer);
+        vm.expectRevert(abi.encodeWithSelector(PinnedPay.PayeeMismatch.selector, escrow, attacker));
+        pp.pay(FILE, H1, attacker, AMT);
     }
 
     function test_unknownFileRejected() public {
         vm.prank(buyer);
         vm.expectRevert(PinnedPay.UnknownFile.selector);
-        pp.pay("NOPE", H1, 1);
+        pp.pay("NOPE", H1, escrow, 1);
     }
 
     function test_overpaymentRejected() public {
-        vm.prank(admin);
-        pp.pin(FILE, H1, "blob1", 0, escrow, AMT);
+        _pin(H1, escrow, AMT);
         vm.prank(buyer);
-        pp.pay(FILE, H1, 40_000e6);
+        pp.pay(FILE, H1, escrow, 40_000e6);
         vm.prank(buyer);
         vm.expectRevert(abi.encodeWithSelector(PinnedPay.Overpayment.selector, 30_000e6));
-        pp.pay(FILE, H1, 40_000e6);
+        pp.pay(FILE, H1, escrow, 40_000e6);
     }
 
     function test_samePayeeRepinIsImmediate() public {
-        vm.prank(admin);
-        pp.pin(FILE, H1, "blob1", 0, escrow, AMT);
+        _pin(H1, escrow, AMT);
         vm.prank(admin);
         pp.pin(FILE, H2, "blob2", 1, escrow, 71_000e6);
         vm.prank(buyer);
-        pp.pay(FILE, H2, 71_000e6);
+        pp.pay(FILE, H2, escrow, 71_000e6);
         _eq(usdc.balanceOf(escrow), 71_000e6, "new amount");
     }
 
-    function test_payeeChangeWaitsForCooldown() public {
-        vm.warp(1000);
+    function test_amountCannotDropBelowPaid() public {
+        _pin(H1, escrow, AMT);
+        vm.prank(buyer);
+        pp.pay(FILE, H1, escrow, 50_000e6);
         vm.prank(admin);
-        pp.pin(FILE, H1, "blob1", 0, escrow, AMT);
+        vm.expectRevert(abi.encodeWithSelector(PinnedPay.AmountBelowPaid.selector, 50_000e6));
+        pp.pin(FILE, H2, "blob2", 1, escrow, 49_000e6);
+    }
+
+    // ── payee changes ───────────────────────────────────────────────────────
+
+    function test_payeeChangeWaitsForCooldown() public {
+        _pin(H1, escrow, AMT);
         vm.prank(admin);
         pp.pin(FILE, H2, "blob2", 1, attacker, AMT);
 
@@ -114,30 +130,227 @@ contract PinnedPayTest {
         require(a.payTo == escrow, "old payee still active");
         require(q.exists && q.payTo == attacker && q.effectiveAt == 1060, "pending visible");
 
-        // paying during the cooldown is blocked, with either hash
         vm.prank(buyer);
         vm.expectRevert(abi.encodeWithSelector(PinnedPay.PayeeChangePending.selector, uint64(1060)));
-        pp.pay(FILE, H1, AMT);
+        pp.pay(FILE, H1, escrow, AMT);
 
         vm.warp(1061);
         (a, q) = pp.getPin(FILE);
         require(a.payTo == attacker && !q.exists, "promoted after cooldown");
         vm.prank(buyer);
-        pp.pay(FILE, H2, AMT);
+        pp.pay(FILE, H2, attacker, AMT);
         _eq(usdc.balanceOf(attacker), AMT, "paid new payee after cooldown");
     }
 
-    function test_cancelPending() public {
-        vm.prank(admin);
-        pp.pin(FILE, H1, "blob1", 0, escrow, AMT);
+    function test_adminCancelsPending() public {
+        _pin(H1, escrow, AMT);
         vm.prank(admin);
         pp.pin(FILE, H2, "blob2", 1, attacker, AMT);
         vm.prank(admin);
         pp.cancelPending(FILE);
         vm.prank(buyer);
-        pp.pay(FILE, H1, AMT);
+        pp.pay(FILE, H1, escrow, AMT);
         _eq(usdc.balanceOf(escrow), AMT, "original payee kept");
     }
+
+    /// A thief with the admin key queues a new payee; the owner's guardian key kills it.
+    function test_guardianCancelsStolenKeyPayeeChange() public {
+        _pin(H1, escrow, AMT);
+        vm.prank(admin); // the stolen key
+        pp.pin(FILE, H2, "blob2", 1, attacker, AMT);
+        vm.prank(guardian);
+        pp.cancelPending(FILE);
+        vm.warp(block.timestamp + 1 days);
+        (PinnedPay.Pin memory a,) = pp.getPin(FILE);
+        require(a.payTo == escrow, "guardian kept the payee");
+    }
+
+    function test_strangerCannotCancel() public {
+        _pin(H1, escrow, AMT);
+        vm.prank(admin);
+        pp.pin(FILE, H2, "blob2", 1, attacker, AMT);
+        vm.prank(attacker);
+        vm.expectRevert(PinnedPay.NotAuthorized.selector);
+        pp.cancelPending(FILE);
+    }
+
+    // ── freezing ────────────────────────────────────────────────────────────
+
+    function test_freezeBlocksPaymentUntilGuardianLifts() public {
+        _pin(H1, escrow, AMT);
+        vm.prank(guardian);
+        pp.freeze(FILE);
+        vm.prank(buyer);
+        vm.expectRevert(PinnedPay.FileIsFrozen.selector);
+        pp.pay(FILE, H1, escrow, AMT);
+
+        // the admin key cannot lift it: a thief cannot undo the owner's freeze
+        vm.prank(admin);
+        vm.expectRevert(PinnedPay.NotGuardian.selector);
+        pp.unfreeze(FILE);
+
+        vm.prank(guardian);
+        pp.unfreeze(FILE);
+        vm.prank(buyer);
+        pp.pay(FILE, H1, escrow, AMT);
+        _eq(usdc.balanceOf(escrow), AMT, "paid after unfreeze");
+    }
+
+    function test_guardianCannotPinOrRedirect() public {
+        _pin(H1, escrow, AMT);
+        vm.prank(guardian);
+        vm.expectRevert(PinnedPay.NotAdmin.selector);
+        pp.pin(FILE, H2, "blob2", 1, attacker, AMT);
+    }
+
+    // ── closing ─────────────────────────────────────────────────────────────
+
+    function test_paidInFullClosesTheFile() public {
+        _pin(H1, escrow, AMT);
+        vm.prank(buyer);
+        pp.pay(FILE, H1, escrow, AMT);
+        (PinnedPay.Pin memory a,) = pp.getPin(FILE);
+        require(a.closed, "closed");
+        vm.prank(admin);
+        vm.expectRevert(PinnedPay.FileIsClosed.selector);
+        pp.pin(FILE, H2, "blob2", 1, attacker, AMT);
+        vm.prank(buyer);
+        vm.expectRevert(PinnedPay.FileIsClosed.selector);
+        pp.pay(FILE, H1, escrow, 1);
+    }
+
+    // ── admin hand-over ─────────────────────────────────────────────────────
+
+    function test_adminHandOverWaitsAndGuardianCanVeto() public {
+        vm.prank(admin); // the stolen key tries to take over the contract
+        pp.proposeAdmin(attacker);
+        vm.prank(attacker);
+        vm.expectRevert(abi.encodeWithSelector(PinnedPay.TooEarly.selector, uint64(1060)));
+        pp.acceptAdmin();
+        vm.prank(guardian);
+        pp.cancelAdminTransfer();
+        vm.warp(2000);
+        vm.prank(attacker);
+        vm.expectRevert(PinnedPay.NotAuthorized.selector);
+        pp.acceptAdmin();
+        require(pp.admin() == admin, "admin kept");
+    }
+
+    function test_adminHandOverCompletes() public {
+        address next = address(0x2EC0);
+        vm.prank(admin);
+        pp.proposeAdmin(next);
+        vm.warp(1060);
+        vm.prank(next);
+        pp.acceptAdmin();
+        require(pp.admin() == next && pp.pendingAdmin() == address(0), "handed over");
+    }
+
+    function test_keysMustDiffer() public {
+        vm.expectRevert(PinnedPay.SameKey.selector);
+        new PinnedPay(address(usdc), admin, admin, COOLDOWN, "0xpub");
+        vm.prank(guardian);
+        vm.expectRevert(PinnedPay.SameKey.selector);
+        pp.setGuardian(admin);
+    }
+
+    // ── one-signature payments (EIP-3009) ───────────────────────────────────
+
+    function test_payWithAuthorization() public {
+        _pin(H1, escrow, AMT);
+        (uint8 v, bytes32 r, bytes32 s) = _sign(H1, escrow, AMT, bytes32("s1"));
+        _payAuth(H1, escrow, AMT, bytes32("s1"), v, r, s);
+        _eq(usdc.balanceOf(escrow), AMT, "escrow paid by relayer-submitted signature");
+        _eq(usdc.balanceOf(address(pp)), 0, "contract holds nothing");
+    }
+
+    /// The buyer signed for rev 1. Staff re-pin rev 2 (same payee) before it lands: the
+    /// signature no longer matches anything the contract will accept.
+    function test_signatureDiesWhenThePinMoves() public {
+        _pin(H1, escrow, AMT);
+        (uint8 v, bytes32 r, bytes32 s) = _sign(H1, escrow, AMT, bytes32("s1"));
+        vm.prank(admin);
+        pp.pin(FILE, H2, "blob2", 1, escrow, AMT);
+        vm.expectRevert(abi.encodeWithSelector(PinnedPay.HashMismatch.selector, H2, H1));
+        _payAuth(H1, escrow, AMT, bytes32("s1"), v, r, s);
+        // quoting the new hash with the old signature fails inside USDC: the nonce differs
+        vm.expectRevert(bytes("invalid signature"));
+        _payAuth(H2, escrow, AMT, bytes32("s1"), v, r, s);
+    }
+
+    /// A relayer cannot reuse the buyer's signature for a different payee after a change.
+    function test_signatureBindsThePayee() public {
+        _pin(H1, escrow, AMT);
+        (uint8 v, bytes32 r, bytes32 s) = _sign(H1, escrow, AMT, bytes32("s1"));
+        vm.prank(admin);
+        pp.pin(FILE, H1, "blob", 0, attacker, AMT); // same doc hash, new payee (stolen key)
+        vm.warp(block.timestamp + COOLDOWN + 1);
+        vm.expectRevert(bytes("invalid signature"));
+        _payAuth(H1, attacker, AMT, bytes32("s1"), v, r, s);
+        _eq(usdc.balanceOf(attacker), 0, "attacker got nothing");
+    }
+
+    function test_signatureCannotBeReplayed() public {
+        _pin(H1, escrow, AMT);
+        (uint8 v, bytes32 r, bytes32 s) = _sign(H1, escrow, 10_000e6, bytes32("s1"));
+        _payAuth(H1, escrow, 10_000e6, bytes32("s1"), v, r, s);
+        vm.expectRevert(bytes("authorization is used or canceled"));
+        _payAuth(H1, escrow, 10_000e6, bytes32("s1"), v, r, s);
+    }
+
+    function test_signatureForAnotherAmountFails() public {
+        _pin(H1, escrow, AMT);
+        (uint8 v, bytes32 r, bytes32 s) = _sign(H1, escrow, 1e6, bytes32("s1"));
+        vm.expectRevert(bytes("invalid signature"));
+        _payAuth(H1, escrow, AMT, bytes32("s1"), v, r, s);
+    }
+
+    // ── fuzz ────────────────────────────────────────────────────────────────
+
+    /// Any split of payments up to the amount lands at the payee; the file closes exactly
+    /// when the total is reached and never accepts a cent more.
+    function testFuzz_partialPaymentsNeverExceedAmount(uint256 a1, uint256 a2) public {
+        a1 = 1 + (a1 % AMT);
+        a2 = 1 + (a2 % AMT);
+        _pin(H1, escrow, AMT);
+        vm.prank(buyer);
+        pp.pay(FILE, H1, escrow, a1);
+        if (a1 + a2 > AMT) {
+            vm.prank(buyer);
+            vm.expectRevert(abi.encodeWithSelector(PinnedPay.Overpayment.selector, AMT - a1));
+            pp.pay(FILE, H1, escrow, a2);
+        } else {
+            vm.prank(buyer);
+            pp.pay(FILE, H1, escrow, a2);
+        }
+        (PinnedPay.Pin memory p,) = pp.getPin(FILE);
+        require(p.paid <= p.amount, "paid <= amount");
+        require(p.closed == (p.paid == p.amount), "closed iff paid in full");
+        _eq(usdc.balanceOf(escrow), p.paid, "payee holds exactly what was paid");
+    }
+
+    /// Whatever wrong hash a payer quotes, nothing moves.
+    function testFuzz_anyOtherHashIsRejected(bytes32 h) public {
+        if (h == H1) return;
+        _pin(H1, escrow, AMT);
+        vm.prank(buyer);
+        vm.expectRevert(abi.encodeWithSelector(PinnedPay.HashMismatch.selector, H1, h));
+        pp.pay(FILE, h, escrow, 1);
+    }
+
+    /// A payee change is never payable a second before its cooldown ends.
+    function testFuzz_cooldownHolds(uint256 wait) public {
+        wait = wait % (2 * COOLDOWN);
+        _pin(H1, escrow, AMT);
+        vm.prank(admin);
+        pp.pin(FILE, H2, "blob2", 1, attacker, AMT);
+        vm.warp(block.timestamp + wait);
+        (PinnedPay.Pin memory a,) = pp.getPin(FILE);
+        if (wait < COOLDOWN) require(a.payTo == escrow, "old payee until cooldown ends");
+        else require(a.payTo == attacker, "new payee after cooldown");
+    }
+
+    // ── registry ────────────────────────────────────────────────────────────
 
     function test_registry() public {
         PinwireRegistry r = new PinwireRegistry();
