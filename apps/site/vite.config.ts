@@ -30,7 +30,7 @@ function demoWallet(): Plugin {
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
         if (!req.url?.startsWith("/api/demo/")) return next();
-        const { handle } = await server.ssrLoadModule(resolve(__dirname, "../web/server/api.ts"));
+        const { handle } = await server.ssrLoadModule(resolve(__dirname, "../brindlemoor/server/api.ts"));
         return handle(req, res, next);
       });
     },
