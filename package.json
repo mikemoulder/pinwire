@@ -16,7 +16,8 @@
     "seed": "tsx scripts/seed.ts",
     "deploy": "tsx scripts/deploy.ts",
     "get-wal": "tsx scripts/get-wal.ts",
-    "fund-arc": "tsx scripts/fund-arc.ts"
+    "fund-arc": "tsx scripts/fund-arc.ts",
+    "recycle": "FUND_FROM=escrow tsx scripts/fund-arc.ts 0"
   },
   "devDependencies": {
     "@foundry-rs/forge": "^1.7.1",
