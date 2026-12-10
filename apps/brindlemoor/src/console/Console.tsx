@@ -17,13 +17,21 @@ const CLOSING: Action[] = [
   { id: "publish", path: "/api/console/publish", label: "Publish and pin instructions", blurb: "Dana publishes to Walrus with her staff key; Marcus pins the fingerprint on Arc.", kind: "routine" },
   { id: "open", path: "/api/console/open-closing", label: "Open the next closing", blurb: "A new file number, published and pinned. Paid files are never reopened.", kind: "routine" },
 ];
-const DRILLS: Action[] = [
+const STAFF_KEY: Action[] = [
   { id: "attack", path: "/api/console/attack-staff-key", label: "Stolen staff key publishes", blurb: "A phished staff key writes a revision paying the attacker. It cannot touch Arc.", kind: "attack" },
   { id: "revoke", path: "/api/console/revoke-staff", label: "Revoke the staff key", blurb: "The owner revokes Dana's PublisherCap on Sui. Its revisions show as revoked.", kind: "defence" },
   { id: "restore", path: "/api/console/restore", label: "Restore the instructions", blurb: "The owner republishes the real document. Same payee, so Arc re-pins at once.", kind: "defence" },
-  { id: "change", path: "/api/console/change-payee", label: "Change the payee on Arc", blurb: "With the Arc key, a new payee is queued behind the cooldown, visible to every buyer.", kind: "attack" },
-  { id: "cancel", path: "/api/console/cancel-pending", label: "Cancel the payee change", blurb: "Re-pin the current payee: the change is dropped and both chains agree again.", kind: "defence" },
   { id: "newcap", path: "/api/console/new-staff-cap", label: "Issue a new staff key", blurb: "Give Dana a fresh PublisherCap after a revocation.", kind: "routine" },
+];
+const ADMIN_KEY: Action[] = [
+  { id: "change", path: "/api/console/change-payee", label: "Stolen Arc key changes the payee", blurb: "A new payee is queued behind the cooldown, in public. Every buyer goes red.", kind: "attack" },
+  { id: "takeover", path: "/api/console/takeover", label: "Stolen Arc key takes the contract", blurb: "Hand admin to the thief. The hand-over waits out the cooldown, visible to all.", kind: "attack" },
+  { id: "cancel", path: "/api/console/cancel-pending", label: "Cancel the payee change", blurb: "Re-pin the current payee: the change is dropped and both chains agree again.", kind: "defence" },
+];
+const GUARDIAN: Action[] = [
+  { id: "veto", path: "/api/console/guardian-veto", label: "Guardian vetoes and freezes", blurb: "The owner's cold key cancels the queued payee and freezes the file. It can never redirect money.", kind: "defence" },
+  { id: "block", path: "/api/console/block-takeover", label: "Guardian blocks the takeover", blurb: "Cancel the queued admin hand-over before it can complete.", kind: "defence" },
+  { id: "unfreeze", path: "/api/console/unfreeze", label: "Guardian lifts the freeze", blurb: "Only the guardian can. A thief holding the admin key cannot.", kind: "routine" },
 ];
 
 interface LogLine {
@@ -73,13 +81,17 @@ export function Console() {
     try {
       const r = await api(a.path, {});
       const links: LogLine["links"] = [];
-      if (r.arcTx) links.push({ label: "Arc tx", href: arcExplorerTx(cfg.arc, r.arcTx) });
+      for (const tx of [r.arcTx, r.cancel?.arcTx, r.freeze?.arcTx].filter(Boolean)) links.push({ label: "Arc tx", href: arcExplorerTx(cfg.arc, tx) });
       if (r.morse?.digest) links.push({ label: "Sui tx", href: suiExplorerTx(pinwireFor(cfg).morse, r.morse.digest) });
       if (r.digest) links.push({ label: "Sui tx", href: suiExplorerTx(pinwireFor(cfg).morse, r.digest) });
       const detail = r.nothingPending
         ? "nothing was pending"
         : r.fileNo
           ? `now on file ${r.fileNo}`
+          : r.to
+            ? `hand-over to ${short(r.to)} queued`
+            : r.freeze
+              ? r.cancel ? "payee change cancelled, file frozen" : "file frozen"
           : r.morse?.revisionId !== undefined
             ? `Walrus revision ${r.morse.revisionId}`
             : r.publisherCapId
@@ -105,6 +117,10 @@ export function Console() {
   const paid = pin ? usdc.format(pin.active.paid) : null;
   const due = pin ? usdc.format(pin.active.amount) : null;
   const url = followUrl(cfg);
+  const contract = v?.contract;
+  const takeover = contract && contract.pendingAdmin && !/^0x0+$/.test(contract.pendingAdmin) ? contract : null;
+  const takeoverLeft = takeover ? Math.max(0, Math.round((Number(takeover.adminEffectiveAt) * 1000 - now) / 1000)) : 0;
+  const clock = (n: number) => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`;
 
   return (
     <div className="bm-app">
@@ -136,7 +152,8 @@ export function Console() {
             <div><dt>Pinned payee</dt><dd><code>{short(pin?.active.payTo)}</code>{pin && cfg.roles?.escrow && pin.active.payTo.toLowerCase() === cfg.roles.escrow.toLowerCase() ? <em className="is-ok">escrow</em> : pin ? <em className="is-bad">not escrow</em> : null}</dd></div>
             <div><dt>Fingerprint on Arc</dt><dd><code>{short(pin?.active.docHash)}</code></dd></div>
             <div><dt>Walrus head</dt><dd><code>{short(v?.current?.docHash)}</code>{v?.current && pin ? (v.current.docHash === pin.active.docHash ? <em className="is-ok">matches</em> : <em className="is-bad">differs</em>) : null}</dd></div>
-            <div><dt>Paid</dt><dd>{paid !== null ? `${paid} of ${due} USDC` : "…"}</dd></div>
+            <div><dt>Paid</dt><dd>{paid !== null ? `${paid} of ${due} USDC` : "…"}{pin?.active.closed ? <em className="is-ok">closed</em> : null}</dd></div>
+            <div><dt>Guardian</dt><dd><code>{short(contract?.guardian)}</code>{contract ? <em className="is-ok">cooldown {Number(contract.cooldown)} s</em> : null}</dd></div>
           </dl>
 
           {pending && (
@@ -149,9 +166,31 @@ export function Console() {
             </div>
           )}
 
+          {pin?.active.frozen && (
+            <div className="bm-pending is-frozen">
+              <I.ShieldCheck />
+              <div>
+                <b>File frozen on Arc by the guardian</b>
+                <span>No payment can land until the guardian lifts it. The admin key cannot.</span>
+              </div>
+            </div>
+          )}
+
+          {takeover && (
+            <div className="bm-pending">
+              <I.TriangleAlert />
+              <div>
+                <b>Contract hand-over queued to <code>{short(takeover.pendingAdmin)}</code></b>
+                <span>Completes in {clock(takeoverLeft)} unless the guardian blocks it. Every buyer sees it and is told not to pay.</span>
+              </div>
+            </div>
+          )}
+
           <div className="bm-groups">
             <ActionGroup title="Closing" actions={CLOSING} busy={busy} live={cfg.live} run={run} />
-            <ActionGroup title="Security drills" note="Run each attack against the live chains and watch the buyer's view." actions={DRILLS} busy={busy} live={cfg.live} run={run} />
+            <ActionGroup title="Staff key on Walrus" note="Dana's PublisherCap writes instructions. It cannot move a pin." actions={STAFF_KEY} busy={busy} live={cfg.live} run={run} />
+            <ActionGroup title="Admin key on Arc" note="Marcus's key pins. A new payee or owner waits out the cooldown in public." actions={ADMIN_KEY} busy={busy} live={cfg.live} run={run} />
+            <ActionGroup title="Guardian key" note="The owner's cold key. It stops things; it never sends money anywhere." actions={GUARDIAN} busy={busy} live={cfg.live} run={run} />
           </div>
         </div>
 
@@ -167,20 +206,46 @@ export function Console() {
           </div>
 
           <div className="bm-card">
-            <p className="bm-label">Revisions on Walrus</p>
-            <ol className="bm-revs">
-              {[...(v?.history ?? [])].reverse().slice(0, 6).map((r) => {
-                const doc = r.json as { payTo?: string } | null;
-                const isPin = pin?.active.docHash === r.docHash;
-                return (
-                  <li key={r.id} className={isPin ? "is-pin" : r.authorCapRevoked ? "is-bad" : ""}>
-                    <b>{r.id}</b>
-                    <span>payee <code>{short(doc?.payTo)}</code>{r.authorCapRevoked ? ", revoked key" : ""}</span>
-                    <em>{isPin ? "pinned" : r.isPublicHead ? "head, unpinned" : ""}</em>
-                  </li>
-                );
-              })}
+            <p className="bm-label">Both chains, one history</p>
+            {!v?.audit.timeline.length && <p className="bm-muted">No history yet.</p>}
+            <ol className="bm-timeline">
+              {[...(v?.audit.timeline ?? [])].reverse().slice(0, 10).map((t, i) => (
+                <li key={i} className={`is-${t.tone}`}>
+                  <span className={`bm-chain is-${t.source}`}>{t.source === "arc" ? "Arc" : "Walrus"}</span>
+                  <span>
+                    {t.text}
+                    {t.at && <time>{t.at.toLocaleTimeString("en-US", { hour12: false })}</time>}
+                  </span>
+                </li>
+              ))}
             </ol>
+          </div>
+
+          <div className="bm-card">
+            <p className="bm-label">Receipts on Walrus</p>
+            {v && !v.audit.receipts.length && !v.audit.unreceipted.length && <p className="bm-muted">No payments yet.</p>}
+            <ul className="bm-receipts">
+              {v?.audit.receipts.map((r) => (
+                <li key={r.revision} className={r.problem ? "is-bad" : "is-ok"}>
+                  {r.problem ? <I.TriangleAlert /> : <I.ShieldCheck />}
+                  <span>
+                    {r.receipt ? `${usdc.format(BigInt(r.receipt.amount))} USDC, Arc line ${r.receipt.journalIndex}` : `revision ${r.revision}`}
+                    {r.problem ? `: ${r.problem}` : ", matches Arc"}
+                    {r.receipt && (
+                      <a href={arcExplorerTx(cfg.arc, r.receipt.txHash)} target="_blank" rel="noreferrer">
+                        tx <I.ExternalLink />
+                      </a>
+                    )}
+                  </span>
+                </li>
+              ))}
+              {v?.audit.unreceipted.map((e) => (
+                <li key={`u${e.index}`} className="is-wait">
+                  <I.LoaderCircle className="bm-spin" />
+                  <span>{usdc.format(e.amount)} USDC paid on Arc, receipt on its way to Walrus</span>
+                </li>
+              ))}
+            </ul>
           </div>
 
           {cfg.live && (
