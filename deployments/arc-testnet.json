@@ -1,0 +1,12 @@
+{
+  "companySlug": "acme-title",
+  "companyName": "Acme Title & Escrow (demo)",
+  "fileNo": "AT-2026-1182",
+  "morseSlug": "acme-title-mxh8wgw3",
+  "publicationId": "0x2217fb6439d0ff30dbda2cdbe14d5cb65a8195c0cbd2e6bbe46400a683a16809",
+  "ownerCapId": "0xa00bcde181e8d68dd15bec6341aedac8f98a236f17ea0c8966cf439f0354da9f",
+  "ownerPublisherCapId": "0xe37566cc52a1da968b6238730c30ceebd0f345dccd6fd6283f101944d50b95b7",
+  "staffPublisherCapId": "0xe6b650b05a637a86ad3777d30e1d76e8afd9b573d57225240741508eda85a8f6",
+  "registry": "0xd5a86e69559ca386422f670b2a0fc00fa146a3de",
+  "payContract": "0xda1f50fe887f2cb16370ad7c514539c456b92f83"
+}

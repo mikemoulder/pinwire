@@ -1,0 +1,16 @@
+From: Dana Whitfield <dana@acmetitle.example>
+Subject: Closing on 14 Elm Street (AT-2026-1182): cash to close
+
+Hi Maria,
+
+Congratulations, we're on track to close Friday! Your cash to close is $7.00 (USDC).
+
+Please pay through Pinwire to our escrow:
+  File: AT-2026-1182
+  Escrow contract: 0xda1f50fe887f2cb16370ad7c514539c456b92f83
+  Payee: 0xDb2B42D181EcB780DAd9847A150f315e67827c53
+
+Call us at the number on your purchase contract with any questions.
+
+Dana Whitfield
+Closing Officer, Acme Title & Escrow
