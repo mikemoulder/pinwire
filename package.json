@@ -17,7 +17,8 @@
     "deploy": "tsx scripts/deploy.ts",
     "get-wal": "tsx scripts/get-wal.ts",
     "fund-arc": "tsx scripts/fund-arc.ts",
-    "recycle": "FUND_FROM=escrow tsx scripts/fund-arc.ts 0"
+    "recycle": "FUND_FROM=escrow tsx scripts/fund-arc.ts 0",
+    "deploy:pages": "bash scripts/deploy-pages.sh"
   },
   "devDependencies": {
     "@foundry-rs/forge": "^1.7.1",
