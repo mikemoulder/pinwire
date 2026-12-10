@@ -4,30 +4,13 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { Pinwire, revokeStaffCap, issueStaffCap, usdcBalance, usdc, PinnedPayAbi, arcExplorerTx, type Instructions } from "@pinwire/sdk";
 import { sui, evm, SUI_NET, ARC_NET, loadDep, saveDep, wallet, json } from "../../../scripts/env.js";
+import { closingInstructions, demoEmails, nextFileNo } from "../../../scripts/demo-data.js";
 
 const d = () => loadDep();
 let pw: Pinwire | null = null;
 const p = () => (pw ??= new Pinwire({ sui: SUI_NET, arc: ARC_NET, registry: d().registry! }));
 
-function instructions(payTo: `0x${string}`, overrides: Partial<Instructions> = {}): Instructions {
-  const dep = d();
-  return {
-    schema: "pinwire/instructions@1",
-    company: dep.companySlug!,
-    fileNo: dep.fileNo!,
-    property: "14 Elm Street, Austin, TX 78704",
-    payer: "Maria Alvarez",
-    amountDue: process.env.DEMO_AMOUNT ?? "7.00",
-    currency: "USDC",
-    chain: ARC_NET,
-    payContract: dep.payContract!,
-    payTo,
-    validUntil: new Date(Date.now() + 21 * 864e5).toISOString().slice(0, 10),
-    note: "Cash to close. Funds are held in escrow until recording.",
-    issuedAt: new Date().toISOString(),
-    ...overrides,
-  };
-}
+const instructions = (payTo: `0x${string}`, overrides: Partial<Instructions> = {}) => closingInstructions(d(), ARC_NET, payTo, overrides);
 
 const routes: Record<string, (body: any) => Promise<unknown>> = {
   // public, non-secret config for the UI
@@ -115,6 +98,21 @@ const routes: Record<string, (body: any) => Promise<unknown>> = {
     return { arcTx: hash };
   },
 
+  // RESET: open the company's next closing (new file number), published by staff and pinned
+  // on Arc. A paid file can never be paid again (the contract refuses overpayment), so the
+  // demo moves to a fresh file instead of rewriting history.
+  "POST /api/console/open-closing": async () => {
+    const dep = d();
+    const next = { ...dep, fileNo: nextFileNo(dep.fileNo) };
+    const r = await p().publishInstructions(p().publisher(sui.staff), wallet(p(), "title"), {
+      publicationId: dep.publicationId!,
+      publisherCapId: dep.staffPublisherCapId!,
+      instructions: closingInstructions(next, ARC_NET, evm.escrow.address),
+    });
+    saveDep(next);
+    return { fileNo: next.fileNo, morse: r.morse, arcTx: r.arc.hash, arcTxUrl: arcExplorerTx(ARC_NET, r.arc.hash) };
+  },
+
   // Issue a fresh staff cap after a revocation (so the demo can be re-run)
   "POST /api/console/new-staff-cap": async () => {
     const dep = d();
@@ -131,6 +129,9 @@ const routes: Record<string, (body: any) => Promise<unknown>> = {
     const r = await p().pay(v, wallet(p(), "buyer"), b.amount ? usdc.parse(b.amount) : undefined);
     return { hash: r.hash, settledMs: r.settledMs, block: r.receipt.blockNumber, url: arcExplorerTx(ARC_NET, r.hash) };
   },
+
+  // The two emails for the current closing (the real one and the forged one)
+  "GET /api/demo/emails": async () => demoEmails(d(), evm.escrow.address, evm.attacker.address),
 
   "GET /api/demo/balances": async () => {
     const out: Record<string, string> = {};

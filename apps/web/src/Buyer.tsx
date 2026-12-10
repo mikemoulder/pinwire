@@ -49,7 +49,8 @@ export function Buyer({ cfg }: { cfg: AppConfig }) {
   }, [run]);
 
   const loadSample = async (which: "real" | "fake") => {
-    const t = await (await fetch(`/demo/email-${which}.txt`)).text();
+    const fromApi = await fetch("/api/demo/emails").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    const t: string = fromApi?.[which] ?? (await (await fetch(`/demo/email-${which}.txt`)).text());
     setEmail(t);
     run(t);
   };
