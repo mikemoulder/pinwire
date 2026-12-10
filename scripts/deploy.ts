@@ -1,5 +1,9 @@
-// Deploys PinwireRegistry (operator) and the title company's PinnedPay (title key),
-// registers the company and marks it verified. Morse publication must exist first (seed step 1).
+// Deploys PinwireRegistry (operator) and the title company's PinnedPay (title key, with the
+// owner's guardian key), registers the company and marks it verified. The Morse publication
+// must exist first (seed step 1).
+//   npm run deploy                 first deploy (idempotent)
+//   npm run deploy -- --upgrade    deploy a new PinnedPay, point the registry at it, re-verify;
+//                                  then `seed -- identity` and `seed -- closing` re-link Walrus.
 import { createPublicClient, createWalletClient, http } from "viem";
 import { PinwireRegistryAbi, PinwireRegistryBytecode, PinnedPayAbi, PinnedPayBytecode, ARC_USDC, chainFor } from "@pinwire/sdk";
 import { env, evm, ARC_NET, loadDep, saveDep } from "./env.js";
@@ -24,11 +28,24 @@ if (!d.registry) {
   saveDep(d);
   console.log("PinwireRegistry", d.registry);
 }
-if (!d.payContract) {
+const upgrade = process.argv.includes("--upgrade");
+if (!d.payContract || upgrade) {
   const cooldown = BigInt(env.COOLDOWN_SECONDS ?? "60");
-  d.payContract = await deploy(title, PinnedPayAbi, PinnedPayBytecode, [ARC_USDC, evm.title.address, cooldown, d.publicationId]);
+  const previous = d.payContract;
+  d.payContract = await deploy(title, PinnedPayAbi, PinnedPayBytecode, [ARC_USDC, evm.title.address, evm.guardian.address, cooldown, d.publicationId]);
+  if (previous) (d.retiredPayContracts ??= []).push(previous);
   saveDep(d);
-  console.log("PinnedPay", d.payContract, `(cooldown ${cooldown}s)`);
+  console.log("PinnedPay", d.payContract, `(cooldown ${cooldown}s, guardian ${evm.guardian.address})`);
+  if (previous) {
+    await wait(await title.writeContract({ address: d.registry!, abi: PinwireRegistryAbi, functionName: "update", args: [d.companySlug!, d.morseSlug!, d.publicationId!, d.payContract!] }));
+    console.log("registry now points at", d.payContract, "(verification dropped until re-verified)");
+  }
+}
+// the guardian signs freezes and vetoes, so it needs a little USDC for gas
+const guardianGas = await pc.getBalance({ address: evm.guardian.address });
+if (guardianGas < 200_000_000_000_000_000n) {
+  await wait(await title.sendTransaction({ to: evm.guardian.address, value: 500_000_000_000_000_000n }));
+  console.log("sent 0.5 USDC of gas to the guardian");
 }
 try {
   await wait(await title.writeContract({ address: d.registry!, abi: PinwireRegistryAbi, functionName: "register", args: [d.companySlug!, d.morseSlug!, d.publicationId!, d.payContract!] }));

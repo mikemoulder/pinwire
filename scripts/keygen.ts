@@ -26,6 +26,7 @@ sui("SUI_STAFF_KEY");   // closing officer: holds a PublisherCap
 // Arc side
 evm("ARC_OPERATOR_KEY"); // deploys PinwireRegistry, sets "verified"
 evm("ARC_TITLE_KEY");    // title company admin on its PinnedPay contract
+evm("ARC_GUARDIAN_KEY"); // owner's cold key: freezes files, vetoes payee and admin changes
 evm("ARC_BUYER_KEY");    // Maria
 evm("ARC_ESCROW_KEY");   // title company's escrow account (the legitimate payTo)
 evm("ARC_ATTACKER_KEY"); // the fraudster's address, for the demo
@@ -47,6 +48,7 @@ console.log("  staff   ", suiAddr("SUI_STAFF_KEY"));
 console.log("Arc (testnet)");
 console.log("  operator", evmAddr("ARC_OPERATOR_KEY"), " ← fund with USDC: https://faucet.circle.com (Arc Testnet)");
 console.log("  title   ", evmAddr("ARC_TITLE_KEY"));
+console.log("  guardian", evmAddr("ARC_GUARDIAN_KEY"));
 console.log("  buyer   ", evmAddr("ARC_BUYER_KEY"));
 console.log("  escrow  ", evmAddr("ARC_ESCROW_KEY"));
 console.log("  attacker", evmAddr("ARC_ATTACKER_KEY"));

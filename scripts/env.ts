@@ -40,6 +40,7 @@ export const sui = {
 export const evm = {
   operator: privateKeyToAccount(env.ARC_OPERATOR_KEY as `0x${string}`),
   title: privateKeyToAccount(env.ARC_TITLE_KEY as `0x${string}`),
+  guardian: privateKeyToAccount(env.ARC_GUARDIAN_KEY as `0x${string}`),
   buyer: privateKeyToAccount(env.ARC_BUYER_KEY as `0x${string}`),
   escrow: privateKeyToAccount(env.ARC_ESCROW_KEY as `0x${string}`),
   attacker: privateKeyToAccount(env.ARC_ATTACKER_KEY as `0x${string}`),
@@ -60,6 +61,8 @@ export type Deployment = Partial<{
   fileNo: string;
   /** public address the closings pay into, so static builds can label the payee */
   escrow: `0x${string}`;
+  /** earlier PinnedPay deployments, newest last */
+  retiredPayContracts: `0x${string}`[];
 }>;
 export const loadDep = (): Deployment => (existsSync(DEP) ? JSON.parse(readFileSync(DEP, "utf8")) : {});
 export const saveDep = (d: Deployment) => writeFileSync(DEP, JSON.stringify(d, null, 2) + "\n");

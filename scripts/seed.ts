@@ -45,6 +45,7 @@ if (step === "morse") {
       registry: d.registry!,
       payContract: d.payContract!,
       arcAdmin: evm.title.address,
+      arcGuardian: evm.guardian.address,
     },
   });
   console.log("identity", json(r));
@@ -58,12 +59,14 @@ if (step === "morse") {
   });
   console.log("closing", json({ morse: r.morse, arcTx: r.arc.hash }));
 } else if (step === "emails") {
-  const dir = `${ROOT}apps/web/public/demo`;
-  mkdirSync(dir, { recursive: true });
   const { real, fake } = demoEmails(d, evm.escrow.address, evm.attacker.address);
-  writeFileSync(`${dir}/email-real.txt`, real);
-  writeFileSync(`${dir}/email-fake.txt`, fake);
-  console.log("wrote", `${dir}/email-real.txt`, `${dir}/email-fake.txt`);
+  for (const app of ["site", "brindlemoor"]) {
+    const dir = `${ROOT}apps/${app}/public/demo`;
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(`${dir}/email-real.txt`, real);
+    writeFileSync(`${dir}/email-fake.txt`, fake);
+    console.log("wrote", `${dir}/email-{real,fake}.txt`);
+  }
 } else {
   console.log("usage: npm run seed -- morse | identity | closing | emails");
 }
