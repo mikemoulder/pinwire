@@ -28,3 +28,5 @@ export const Wallet = svg(`<g><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a
 export const X = svg(`<path d="M18 6L6 18M6 6l12 12"/>`);
 export const CreditCard = svg(`<g><rect width="20" height="14" x="2" y="5" rx="2"/><path d="M2 10h20"/></g>`);
 export const ArrowLeftRight = svg(`<path d="M8 3L4 7l4 4M4 7h16m-4 14l4-4l-4-4m4 4H4"/>`);
+export const Moon = svg(`<path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/>`);
+export const Sun = svg(`<g><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></g>`);

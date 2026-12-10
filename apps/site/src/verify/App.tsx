@@ -60,6 +60,7 @@ export function App() {
           Arc testnet · Walrus testnet
         </span>
         <a className="vf-bar__link" href="/docs/buyers.html">How it works</a>
+        <ThemeToggle />
       </header>
 
       <div className="vf-body">
@@ -590,5 +591,23 @@ function PendingCard({ to, effectiveAt, now }: { to: string; effectiveAt: number
         from your contract before paying.
       </p>
     </div>
+  );
+}
+
+// The page theme lives on <html data-theme>, set before paint by /theme.js, which also handles the
+// click (any [data-theme-toggle]). This button only mirrors the current theme for its icon and label.
+function ThemeToggle() {
+  const read = () => (document.documentElement.dataset.theme === "dark" ? "dark" : "light");
+  const [theme, setTheme] = useState(read);
+  useEffect(() => {
+    const on = () => setTheme(read());
+    window.addEventListener("pinwire:theme", on);
+    return () => window.removeEventListener("pinwire:theme", on);
+  }, []);
+  const next = theme === "dark" ? "light" : "dark";
+  return (
+    <button className="theme-toggle" type="button" data-theme-toggle aria-label={`Switch to ${next} theme`}>
+      {theme === "dark" ? <I.Sun /> : <I.Moon />}
+    </button>
   );
 }
