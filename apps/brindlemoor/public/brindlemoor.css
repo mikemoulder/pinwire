@@ -1,0 +1,43 @@
+/* Brindlemoor page CSS: the UI cards inside the payment steps, the photo pair, the form ground. */
+.bm-ratio-45 { aspect-ratio: 4 / 5; }
+.bm-mono { font: 13px/1.4 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; }
+.bm-visual { display: grid; place-items: center; background: var(--surface); padding: 32px; min-height: 280px; }
+.bm-handout, .bm-card { width: min(100%, 400px); background: #fff; border: 1px solid #e3e3e3; border-radius: 12px; box-shadow: 0 18px 40px -24px rgba(0,0,0,.25); padding: 22px 24px; }
+.bm-handout { display: flex; gap: 20px; align-items: center; justify-content: space-between; }
+.bm-handout > div { display: grid; gap: 4px; font-size: 14px; }
+.bm-handout b { font-size: 20px; font-weight: 500; }
+.bm-handout img { width: 120px; height: 120px; flex: none; }
+.bm-k { display: block; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+.bm-handout .bm-k { margin: 0 0 4px; }
+.bm-line { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid #eee; font-size: 14px; }
+.bm-line span { color: var(--muted); }
+.bm-line b { font-weight: 400; }
+.bm-pill { display: inline-block; margin-top: 12px; padding: 5px 10px; border-radius: 999px; font-size: 13px; font-weight: 500; }
+.bm-pill--ok { background: #e7f2ea; color: #1f6b3a; }
+.bm-email { margin: 0 0 14px; padding: 12px 14px; background: #f6f6f6; border-radius: 8px; font-size: 14px; line-height: 1.5; }
+.bm-bad { color: #b3261e; background: #fbeceb; padding: 0 4px; border-radius: 4px; }
+.bm-verdict { display: grid; gap: 2px; padding: 12px 14px; border-radius: 8px; background: #fbeceb; border: 1px solid #e6b5b1; color: #7d1a14; font-size: 14px; }
+.bm-verdict b { font-weight: 500; font-size: 17px; color: #b3261e; }
+.bm-amount { display: block; font-size: 40px; font-weight: 400; letter-spacing: -0.02em; margin-bottom: 8px; }
+.bm-amount small { font-size: 16px; color: var(--muted); }
+.bm-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.bm-pair .frame { aspect-ratio: 4 / 5; }
+.bm-form { background: var(--bg); padding: 48px; border-radius: var(--radius, 12px); }
+@media (max-width: 639px) {
+  .bm-visual { padding: 16px; min-height: 0; }
+  .bm-handout { padding: 16px; gap: 12px; }
+  .bm-handout img { width: 88px; height: 88px; }
+  .bm-form { padding: 24px 16px; }
+}
+.bm-ratio-43 { aspect-ratio: 4 / 3; }
+.bm-handout--faq { margin-top: var(--s-6, 32px); width: min(100%, 360px); box-shadow: none; }
+.bm-handout--faq img { width: 96px; height: 96px; }
+.tile--portrait h3 { font-size: 20px; }
+@media (max-width: 400px) { .nav--split .nav__actions .nav__link { display: none; } }
+.bm-band-visual { display: grid; place-items: center; background: var(--inv-surface, #1e1e1e); border-radius: var(--radius, 12px); padding: 48px 32px; }
+.bm-card--pending { color: #111; }
+.bm-count { display: block; font: 400 44px/1 ui-monospace, Menlo, monospace; color: #8a5a00; margin: 4px 0 14px; font-variant-numeric: tabular-nums; }
+.bm-pill--warn { background: #fbf2df; color: #8a5a00; }
+@media (max-width: 400px) { .nav--split .nav__actions { display: none; } }
+.bm-band-visual { min-height: 520px; }
+.tile--portrait > img { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; }
