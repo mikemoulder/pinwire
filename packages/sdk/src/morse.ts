@@ -161,12 +161,12 @@ export async function publishDocument(
       name: args.name,
       bytes: args.bytes,
       contentType: "application/json",
-      upload: { epochs, deletable: false },
+      upload: { epochs, deletable: true },
     });
     return { entryId: r.entryId, revisionId: r.revisionId, blobId: r.blobId, blobObjectId: r.blobObjectId, digest: r.digest, docHash };
   }
 
-  const up = await s.walrus.uploadBlob(args.bytes, { epochs, deletable: false });
+  const up = await s.walrus.uploadBlob(args.bytes, { epochs, deletable: true });
   const r = await publishDirect(s.adapter, s.ctx.config, {
     publicationId,
     publisherCapId,
