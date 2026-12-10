@@ -1,4 +1,4 @@
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { resolve } from "node:path";
 
@@ -37,10 +37,35 @@ function demoWallet(): Plugin {
   };
 }
 
+// Dev only: the card on-ramp session route, the same handler the Pages Function runs, with
+// the key from the repository's .env.
+function onrampRoute(): Plugin {
+  return {
+    name: "onramp-session",
+    apply: "serve",
+    configureServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        if (!req.url?.startsWith("/api/onramp/session")) return next();
+        const { onrampSession } = await server.ssrLoadModule(resolve(__dirname, "server/onramp.ts"));
+        const chunks: Buffer[] = [];
+        for await (const c of req) chunks.push(c as Buffer);
+        const headers = new Headers();
+        for (const [k, v] of Object.entries(req.headers)) if (typeof v === "string") headers.set(k, v);
+        const request = new Request(`http://${req.headers.host}${req.url}`, { method: req.method, headers, body: req.method === "POST" ? Buffer.concat(chunks) : undefined });
+        const env = loadEnv("", resolve(__dirname, "../.."), ["CIRCLE_ONRAMP", "ONRAMP_"]);
+        const out: Response = await onrampSession(request, env);
+        res.statusCode = out.status;
+        out.headers.forEach((v, k) => res.setHeader(k, v));
+        res.end(await out.text());
+      });
+    },
+  };
+}
+
 export default defineConfig({
   root: "src",
   publicDir: "../public",
-  plugins: [react(), directoryIndex(), demoWallet()],
+  plugins: [react(), directoryIndex(), demoWallet(), onrampRoute()],
   server: { host: "127.0.0.1", port: 5190, strictPort: true, fs: { allow: [resolve(__dirname, "../..")] } },
   build: {
     outDir: "../dist",
