@@ -48,6 +48,7 @@ Thumbs.db
 *.md
 !README.md
 # >>> lock-and-load: markdown linked from README.md (generated, do not edit)
+!/docs/e2e.md
 # <<< lock-and-load: markdown linked from README.md
 
 # local agent tooling (skills, settings)

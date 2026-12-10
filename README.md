@@ -1,0 +1,97 @@
+# Pinwire
+
+**Payment instructions that cannot be swapped.** A company publishes each invoice's payment details to Walrus and pins their fingerprint and payee on Arc. Before anyone pays, a TypeScript SDK checks both chains in the browser in 1 to 4 seconds. USDC only moves if they agree.
+
+[Pay an invoice (Brindlemoor demo)](https://brindlemoor.pages.dev/pay/) · [Pinwire Verify](https://pinwire.pages.dev/verify/?company=brindlemoor&file=BT-2026-1184) · [Live attack run, 16 of 16 blocked](docs/e2e.md) · [PinnedPay on Arc testnet](https://explorer.testnet.arc.io/address/0x521ebcab0aeea97f5775f5a4ccd59baf957f9f83)
+
+![A forged "updated wire instructions" email caught on a title company's invoice page](assets/screenshots/pay-fake.png)
+
+Built for the Arc + Walrus Challenge (Canteen) with **Arc** (USDC settlement, Circle Onramp and CCTP) and **Walrus** (through the Morse storage kit).
+
+## The problem
+
+Maria is about to send her down payment to the title company closing her house. Two days before closing she gets an email that looks exactly like theirs: "our bank details changed, please wire to this account instead". She pays, and the money is gone.
+
+That scam cost US home buyers $173.6M in 2024 and $275.1M in 2025 (FBI IC3). Stablecoins make it worse, because a USDC payment is final in under a second and cannot be recalled. The standard advice, "call the title company to confirm", depends on a stressed buyer finding the right phone number.
+
+## What we built
+
+1. **An SDK any company can drop in** (`@pinwire/sdk`). The company publishes each invoice's payment instructions to Walrus through Morse, and pins the document's sha256 fingerprint and payee on Arc in its own `PinnedPay` contract.
+2. **A normal invoice page for clients who have never touched crypto** ([Brindlemoor /pay](https://brindlemoor.pages.dev/pay/)). The client looks up the invoice by number and last name. The page runs the Pinwire checks, then lets them pay by card or Apple Pay through Circle's checkout. A pasted email can be checked against the invoice ("This email did not come from us").
+3. **Pinwire Verify** ([pinwire.pages.dev/verify](https://pinwire.pages.dev/verify/?company=brindlemoor&file=BT-2026-1184)): the independent checker on Pinwire's own domain, showing every check, for clients who want to see the evidence or pay from their own wallet.
+4. **A staff console** that runs the attacks live: a stolen staff key, a stolen admin key, a forged receipt, a payee change, a takeover attempt.
+
+![Pinwire Verify: 13 checks across Arc, Sui and Walrus](assets/screenshots/verify.png)
+
+## Why Arc and Walrus together
+
+Neither chain alone is enough, and the contract makes them depend on each other.
+
+| Attack | Walrus alone | Arc alone | Pinwire |
+|---|---|---|---|
+| Stolen staff key publishes a new revision | Newest revision looks valid | Not visible | Fingerprint no longer matches the Arc pin; payment refused |
+| Stolen admin key changes the payee on Arc | Not visible | Payee changes | Change waits in public for the cooldown; guardian vetoes and freezes |
+| Buyer signs for an old document | n/a | Payment goes through | Signature is bound to the fingerprint and dies when the pin moves |
+| Forged receipt written to Walrus | Looks like a receipt | n/a | Receipt is checked against the Arc payment it names |
+
+The buyer's EIP-3009 signature includes the fingerprint of the exact bytes they verified on Walrus (`nonce = keccak(chainid, contract, file, docHash, payTo, salt)`). The contract refuses it if the pin has moved since. Walrus content decides whether Arc money moves before it moves, not just afterwards.
+
+## Integrations
+
+| Technology | How we use it | Where |
+|---|---|---|
+| Walrus via Morse SDK | Every instruction document, identity document and receipt is a Morse revision on Walrus. Verify downloads the exact bytes and hashes them; it never re-encodes | `packages/sdk/src/morse.ts` |
+| Sui GraphQL | Finds which PublisherCap published each revision (Morse stores only the sender address), so a revision signed with a revoked staff key fails even after a new key is issued to the same address | `packages/sdk/src/morse.ts` |
+| Arc + USDC (EIP-3009) | `PinnedPay`: pin, payee cooldown, guardian veto and freeze, timelocked admin hand-over, signed payments bound to the fingerprint, an on-chain journal per file | `contracts/src/PinnedPay.sol` |
+| Circle Onramp Kit | Card and Apple Pay checkout for the invoice amount, delivered as USDC on Arc to the client's own account; the invoice is paid only after the money arrives | `apps/brindlemoor/server/api.ts`, `apps/brindlemoor/src/pay/Pay.tsx`, `apps/site/server/onramp.ts` |
+| Circle Bridge Kit (CCTP) | Funds a buyer from another chain with the forwarder, so they never need Arc gas. Funding always goes to the buyer, never to a payee | `packages/sdk/src/funding.ts`, `scripts/fund.ts` |
+
+**Morse note for the team.** Any PublisherCap holder can append revisions to a publication. Pinwire treats that as an attack, not a bug: the `author` check pins down the exact cap per revision and the Arc fingerprint means an unauthorised revision can never be paid.
+
+## How it works
+
+```text
+Company (SDK)                         Walrus (Morse)              Arc
+publishInstructions(file) ──────────► revision n (JSON bytes)
+                            sha256 ──────────────────────────────► PinnedPay.pin(file, hash, payee)
+
+Client page (SDK, in the browser)
+verify(company, file) ◄── registry, identity link, revisions, cap status (Walrus + Sui)
+                      ◄── pin, pending payee, freeze, journal (Arc)
+                      = 13 checks, plus 3 for a pasted email and 1 for receipts
+pay: client signs EIP-3009 for (file, hash, payee) ──────────────► PinnedPay.payWithAuthorization
+receipt ─────────────────────────────► receipt revision on Walrus, checked against the Arc tx
+```
+
+`verify()` is `snapshot()` (all network reads, Arc and Walrus in parallel) plus `evaluate()` (pure). That split is what makes the 39 SDK tests possible: each one tampers with a real snapshot and asserts which checks fail.
+
+## Evidence
+
+- **Live attack matrix:** `npm run e2e` runs 16 attacks and defences against Arc testnet and Walrus testnet and records every transaction. Latest run: 16 of 16 as expected, signed payment final on Arc in 780 ms. Full table: [docs/e2e.md](docs/e2e.md).
+- **Contracts:** 30 unit and fuzz tests plus 6 invariants (Foundry). Removing the pending-payee check makes two invariants fail, so the suite has teeth.
+- **Deployed:** registry [`0xc8f3…2cda`](https://explorer.testnet.arc.io/address/0xc8f327b3cc9d007f347f1a46188bd12f272b2cda), PinnedPay [`0x521e…9f83`](https://explorer.testnet.arc.io/address/0x521ebcab0aeea97f5775f5a4ccd59baf957f9f83), Morse publication [`0x50eb…7070`](https://suiscan.xyz/testnet/object/0x50ebc2dc79385a32ad0c68470c7f44b954ffeb303667b6ec3ab36bab331d7070).
+
+## Quick start
+
+```bash
+git clone https://github.com/mikemoulder/pinwire && cd pinwire
+npm install
+npm run test:sdk          # 39 tests over tampered snapshots, no network, no keys
+npm run test:contracts    # Foundry unit, fuzz and invariant tests
+cd apps/site && npx vite  # Pinwire site and Verify on http://localhost:5190, reads testnet, no keys
+```
+
+Running your own company (publishing, the console, the demo payer) needs funded testnet keys: `npm run keygen` writes them to `.env` (see `.env.example`), then `npm run seed` and `npm run deploy`. Card checkout needs a Circle Onramp sandbox key in `CIRCLE_ONRAMP_API_KEY`.
+
+## What is real, what is not
+
+- **Real:** every Walrus write and read, every Arc transaction, the Sui provenance check, the attacks in the console and in `docs/e2e.md`, and receipts written back to Walrus.
+- **Demo setup:** Brindlemoor Title & Escrow is a fictional company. Amounts are test USDC (7.00 instead of a real down payment). The payee cooldown is 60 seconds instead of 24 hours. The registry's "verified" flag is set by our own operator key.
+- **Local only:** the demo payer account and card checkout run on the local demo server, which holds the keys. The hosted pages verify for real but pay only from the visitor's own wallet.
+- **Not built yet:** mainnet deployment; Seal encryption.
+
+## Limitations and next
+
+- **Instructions are public.** The payee address is public on Arc anyway, but a real closing package (bank details, names) should be Seal-encrypted for the buyer and the company, with only the fingerprint public.
+- **Mainnet.** Arc fees are about a cent per transaction and a small JSON document on Walrus costs a fraction of a cent per epoch, so running both on mainnet is a deployment step, not a design change.
+- **Who verifies companies.** Today it is one operator key. A real registry would verify against state licensing records.
