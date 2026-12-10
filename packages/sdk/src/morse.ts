@@ -211,24 +211,102 @@ export interface RevisionView {
   bytes: Uint8Array;
   docHash: `0x${string}`;
   json: unknown;
-  authorCapRevoked: boolean | null; // null = author holds no cap for this publication
+  /** the PublisherCap that signed this revision, read from its publish transaction */
+  publisherCapId: string | null;
+  /** when Sui executed the publish transaction */
+  publishedAt: Date | null;
+  publishTx: string | null;
+  /**
+   * true/false = the cap behind this revision is revoked / active; null = the author holds no
+   * cap for this publication. When the publish transaction cannot be found, the author's
+   * address decides, failing closed if any cap it holds was ever revoked.
+   */
+  authorCapRevoked: boolean | null;
+  /** "transaction": the exact cap was identified; "address": fell back to the author's caps */
+  capSource: "transaction" | "address";
+}
+
+export interface Provenance {
+  publisherCapId: string;
+  sender: string;
+  publishedAt: Date;
+  digest: string;
+}
+
+const GRAPHQL: Record<SuiNetwork, string> = {
+  testnet: "https://graphql.testnet.sui.io/graphql",
+  mainnet: "https://graphql.mainnet.sui.io/graphql",
+};
+
+/**
+ * Which PublisherCap published each revision. Morse stores only the sender address on a
+ * revision, and an address can hold a revoked cap and a fresh one at once (after the owner
+ * revokes a staff key and reissues). The blob object is an input of exactly one Morse publish
+ * call, alongside the cap, so its transaction history names the cap. One GraphQL request
+ * covers every revision of the entry.
+ */
+export async function publishProvenance(ctx: MorseCtx, blobObjectIds: string[], fetchImpl: typeof fetch = fetch): Promise<Map<string, Provenance>> {
+  const out = new Map<string, Provenance>();
+  const ids = [...new Set(blobObjectIds)].filter((id) => /^0x[0-9a-fA-F]{1,64}$/.test(id));
+  if (ids.length === 0) return out;
+  const field = (id: string, i: number) =>
+    `b${i}: transactions(first: 20, filter: { affectedObject: "${id}" }) { nodes { digest sender { address } effects { timestamp } kind { ... on ProgrammableTransaction { inputs { nodes { ... on OwnedOrImmutable { object { address asMoveObject { contents { type { repr } } } } } } } commands { nodes { ... on MoveCallCommand { function { name module { name } } } } } } } } }`;
+  const res = await fetchImpl(GRAPHQL[ctx.network], {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ query: `{ ${ids.map(field).join(" ")} }` }),
+  });
+  if (!res.ok) throw new Error(`Sui GraphQL ${res.status}`);
+  const body = (await res.json()) as { data?: Record<string, { nodes: GqlTx[] } | null> };
+  ids.forEach((id, i) => {
+    for (const tx of body.data?.[`b${i}`]?.nodes ?? []) {
+      // non-MoveCall commands (SplitCoins, TransferObjects) come back as empty objects
+      const calls = (tx.kind?.commands?.nodes ?? []).flatMap((c) => (c?.function ? [`${c.function.module.name}::${c.function.name}`] : []));
+      if (!calls.some((c) => c.startsWith("publication::publish"))) continue;
+      const cap = (tx.kind?.inputs?.nodes ?? []).find((n) => n?.object?.asMoveObject?.contents.type.repr.endsWith("::publication::PublisherCap"));
+      if (!cap?.object) continue;
+      out.set(id, { publisherCapId: cap.object.address, sender: tx.sender.address, publishedAt: new Date(tx.effects.timestamp), digest: tx.digest });
+      break;
+    }
+  });
+  return out;
+}
+
+interface GqlTx {
+  digest: string;
+  sender: { address: string };
+  effects: { timestamp: string };
+  kind?: {
+    inputs?: { nodes: ({ object?: { address: string; asMoveObject?: { contents: { type: { repr: string } } } } } | null)[] };
+    commands?: { nodes: ({ function?: { name: string; module: { name: string } } } | null)[] };
+  };
 }
 
 /**
- * Every revision of an entry, oldest first, with content and fingerprint. Blobs are read in
- * parallel (a file with eight revisions costs one Walrus round trip, not eight), and each
- * author's PublisherCap status is looked up once.
+ * Every revision of an entry, oldest first, with content, fingerprint and provenance. Blobs are
+ * read in parallel with one provenance request, and each cap's status is looked up once.
  */
 export async function readHistory(ctx: MorseCtx, publicationId: string, entry: Entry): Promise<RevisionView[]> {
-  const caps = new Map<string, Promise<boolean | null>>();
-  const capOf = (author: string) => {
-    if (!caps.has(author)) caps.set(author, authorRevoked(ctx, publicationId, author));
-    return caps.get(author)!;
+  const blobIds = entry.revisions.map((r) => (r.blobRef.kind === "blob" ? (r.blobRef.blobObjectId as string) : null));
+  const provenance = publishProvenance(
+    ctx,
+    blobIds.filter((x): x is string => !!x),
+  ).catch(() => new Map<string, Provenance>());
+  const memo = new Map<string, Promise<boolean | null>>();
+  const once = (key: string, f: () => Promise<boolean | null>) => {
+    if (!memo.has(key)) memo.set(key, f());
+    return memo.get(key)!;
   };
   return Promise.all(
-    entry.revisions.map(async (rev): Promise<RevisionView> => {
+    entry.revisions.map(async (rev, i): Promise<RevisionView> => {
       const author = rev.author as string;
-      const [bytes, authorCapRevoked] = await Promise.all([ctx.blobs.readBlobRef(rev.blobRef), capOf(author)]);
+      const blobObjectId = blobIds[i];
+      const [bytes, prov] = await Promise.all([ctx.blobs.readBlobRef(rev.blobRef), provenance]);
+      const p = blobObjectId ? prov.get(blobObjectId) : undefined;
+      const exact = p && sameSui(p.sender, author) ? p : undefined;
+      const authorCapRevoked = exact
+        ? await once(`cap:${exact.publisherCapId}`, () => ctx.reader.isPublisherCapRevoked(toPublicationId(publicationId), exact.publisherCapId as never))
+        : await once(`addr:${author}`, () => authorRevoked(ctx, publicationId, author));
       let json: unknown = null;
       try {
         json = JSON.parse(new TextDecoder().decode(bytes));
@@ -239,25 +317,33 @@ export async function readHistory(ctx: MorseCtx, publicationId: string, entry: E
         id: rev.id,
         author,
         isPublicHead: entry.publicHead === rev.id,
-        blobObjectId: rev.blobRef.kind === "blob" ? (rev.blobRef.blobObjectId as string) : null,
+        blobObjectId,
         bytes,
         docHash: await sha256Hex(bytes),
         json,
+        publisherCapId: exact?.publisherCapId ?? null,
+        publishedAt: exact?.publishedAt ?? null,
+        publishTx: exact?.digest ?? null,
         authorCapRevoked,
+        capSource: exact ? "transaction" : "address",
       };
     }),
   );
 }
 
-/** true/false = the author's PublisherCap for this publication is revoked / active. */
+const sameSui = (a: string, b: string) => BigInt(a) === BigInt(b);
+
+/**
+ * Fallback when the publish transaction is unknown: true if any cap this address holds for the
+ * publication was revoked (it cannot be shown that a revision came from the fresh one), false if
+ * it holds only active caps, null if it holds none.
+ */
 async function authorRevoked(ctx: MorseCtx, publicationId: string, author: string): Promise<boolean | null> {
   const page = await ctx.reader.listPublisherCapsOwnedBy(toSuiAddress(author), { limit: 50 });
   const caps = page.results.filter((c) => (c.publicationId as string) === publicationId);
   if (caps.length === 0) return null;
-  for (const c of caps) {
-    if (!(await ctx.reader.isPublisherCapRevoked(toPublicationId(publicationId), c.id))) return false;
-  }
-  return true;
+  const revoked = await Promise.all(caps.map((c) => ctx.reader.isPublisherCapRevoked(toPublicationId(publicationId), c.id)));
+  return revoked.some(Boolean);
 }
 
 export type { Entry, Revision };

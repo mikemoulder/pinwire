@@ -52,7 +52,20 @@ function instructions(payTo: `0x${string}`, extra: Partial<Instructions> = {}): 
 
 async function revision(id: number, doc: unknown, head = false, author = STAFF, revoked: boolean | null = false): Promise<RevisionView> {
   const bytes = new TextEncoder().encode(canonicalJson(doc));
-  return { id, author, isPublicHead: head, blobObjectId: `0xblob${id}`, bytes, docHash: await sha256Hex(bytes), json: doc, authorCapRevoked: revoked };
+  return {
+    id,
+    author,
+    isPublicHead: head,
+    blobObjectId: `0xb10b${id}`,
+    bytes,
+    docHash: await sha256Hex(bytes),
+    json: doc,
+    publisherCapId: `0xcab${id}`,
+    publishedAt: null,
+    publishTx: null,
+    authorCapRevoked: revoked,
+    capSource: "transaction",
+  };
 }
 
 const line = (index: number, kind: JournalEntry["kind"], r: RevisionView | null, extra: Partial<JournalEntry> = {}): JournalEntry => ({
@@ -289,6 +302,45 @@ test("reconcile places a never-pinned revision in the timeline as an alert", asy
   assert.deepEqual(kinds, ["walrus:published:0", "arc:pinned:0", "walrus:published:1", "walrus:published:2", "arc:pinned:2"]);
   assert.equal(a.timeline[2].tone, "alert");
   assert.match(a.timeline[2].text, /never pinned/);
+});
+
+test("with publish times known, the timeline follows the clock across both chains", async () => {
+  const s = await good();
+  const at = (min: number) => new Date(NOW.getTime() - (100 - min) * 60_000);
+  s.closings[0].publishedAt = new Date(at(0).getTime() - 2_000); // published, then pinned at minute 0
+  // a forgery published at minute 5, after a freeze at minute 3: placement alone would put it
+  // before the next Arc line it does not refer to; the clock puts it where it happened
+  const forged = { ...(await revision(1, instructions(THIEF), false, "0xthief", true)), publishedAt: at(5) };
+  const journal = [s.journal[0], line(1, "frozen", null, { at: at(3) }), line(2, "unfrozen", null, { at: at(8) })];
+  const a = reconcile([...s.closings, forged], journal);
+  assert.deepEqual(
+    a.timeline.map((t) => `${t.source}:${t.kind}`),
+    ["walrus:published", "arc:pinned", "arc:frozen", "walrus:published", "arc:unfrozen"],
+  );
+});
+
+test("a revision pinned in the same second it was published still reads publish, then pin", async () => {
+  const s = await good();
+  const t = s.journal[0].at.getTime();
+  s.closings[0].publishedAt = new Date(t + 700); // Arc block time is truncated to the second
+  const a = reconcile(s.closings, s.journal);
+  assert.deepEqual(a.timeline.map((x) => x.source), ["walrus", "arc"]);
+});
+
+test("the author check names the exact cap that signed the revision", async () => {
+  const s = await good();
+  s.closings[0].authorCapRevoked = true;
+  const c = evaluate(s).checks.find((x) => x.id === "author")!;
+  assert.equal(c.status, "fail");
+  assert.match(c.detail, /PublisherCap 0xcab0.*REVOKED/);
+});
+
+test("when the cap cannot be identified, a revoked cap on the author's address fails closed", async () => {
+  const s = await good();
+  Object.assign(s.closings[0], { capSource: "address", publisherCapId: null, authorCapRevoked: true });
+  const c = evaluate(s).checks.find((x) => x.id === "author")!;
+  assert.equal(c.status, "fail");
+  assert.match(c.detail, /could not be identified/);
 });
 
 // ── the payment signature ──────────────────────────────────────────────────

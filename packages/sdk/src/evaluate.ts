@@ -77,6 +77,8 @@ export interface RevisionAudit {
   docHash: `0x${string}`;
   payTo: `0x${string}` | null;
   author: string;
+  publisherCapId: string | null;
+  publishedAt: Date | null;
   authorCapRevoked: boolean | null;
   isPublicHead: boolean;
   status: RevisionStatus;
@@ -148,6 +150,8 @@ export function reconcile(closings: RevisionView[], journal: JournalEntry[], rec
       docHash: r.docHash,
       payTo: (json?.payTo as `0x${string}`) ?? null,
       author: r.author,
+      publisherCapId: r.publisherCapId ?? null,
+      publishedAt: r.publishedAt ?? null,
       authorCapRevoked: r.authorCapRevoked,
       isPublicHead: r.isPublicHead,
       status,
@@ -181,11 +185,11 @@ export function reconcile(closings: RevisionView[], journal: JournalEntry[], rec
   const putRevision = (ra: RevisionAudit) => {
     if (placed.has(ra.id)) return;
     placed.add(ra.id);
-    const who = `${short(ra.author)}${ra.authorCapRevoked ? " (key since revoked)" : ""}`;
+    const who = `${short(ra.author)}${ra.authorCapRevoked ? ` (${ra.publisherCapId ? `PublisherCap ${short(ra.publisherCapId)}` : "key"} since revoked)` : ""}`;
     const payee = ra.payTo ? `, payee ${short(ra.payTo)}` : "";
     const other = ra.status === "other-contract";
     timeline.push({
-      at: null,
+      at: ra.publishedAt,
       source: "walrus",
       kind: "published",
       revision: ra.id,
@@ -228,6 +232,15 @@ export function reconcile(closings: RevisionView[], journal: JournalEntry[], rec
     timeline.push({ at: e.at, source: "arc", kind: e.kind, revision: e.kind === "frozen" || e.kind === "unfrozen" ? null : e.revision, journalIndex: e.index, ...describe(e) });
   }
   for (const ra of revisions) putRevision(ra);
+
+  // With every Walrus publish time known (from its Sui transaction), order both chains by the
+  // clock. Arc block times are whole seconds, so compare at that resolution and let the
+  // placement above break ties: a revision is published before the pin that refers to it.
+  if (timeline.every((t) => t.at)) {
+    const sec = (t: TimelineItem) => Math.floor(t.at!.getTime() / 1000);
+    const order = new Map(timeline.map((t, i) => [t, i]));
+    timeline.sort((a, b) => sec(a) - sec(b) || order.get(a)! - order.get(b)!);
+  }
 
   return { revisions, orphanPins, receipts: receiptAudits, unreceipted, timeline };
 }
@@ -323,11 +336,15 @@ export function evaluate(s: Snapshot): Evaluation {
     "author",
     "Published by an authorised staff key",
     current.authorCapRevoked === false ? "pass" : "fail",
-    current.authorCapRevoked === false
-      ? `Author ${short(current.author)} holds an active PublisherCap.`
-      : current.authorCapRevoked === true
-        ? `Author ${short(current.author)}'s PublisherCap has been REVOKED.`
-        : `Author ${short(current.author)} holds no PublisherCap for this company.`,
+    current.authorCapRevoked === null
+      ? `Author ${short(current.author)} holds no PublisherCap for this company.`
+      : current.capSource === "transaction"
+        ? `Revision ${current.id} was published by ${short(current.author)} with PublisherCap ${short(current.publisherCapId!)}${
+            current.authorCapRevoked ? ", which has been REVOKED. Whoever holds that key is no longer trusted." : ", still active."
+          }`
+        : current.authorCapRevoked
+          ? `Author ${short(current.author)} has had a PublisherCap revoked, and the cap behind this revision could not be identified.`
+          : `Author ${short(current.author)} holds only active PublisherCaps.`,
   );
 
   // 5. the pin on Arc

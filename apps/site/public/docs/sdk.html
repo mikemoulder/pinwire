@@ -139,7 +139,7 @@
     <tr><td><code>link</code></td><td>Arc and Walrus identities match</td><td>The identity document on Walrus and the contract on Arc disagree on the publication, the contract, the admin or the guardian.</td></tr>
     <tr><td><code>control</code></td><td>Two keys guard the payee</td><td>An admin hand-over is queued (a takeover in progress). Warns when the contract has no guardian.</td></tr>
     <tr><td><code>found</code></td><td>Instructions published</td><td>No entry for the file number in the company's <code>closings</code> collection.</td></tr>
-    <tr><td><code>author</code></td><td>Published by an authorised staff key</td><td>The current revision's PublisherCap has been revoked.</td></tr>
+    <tr><td><code>author</code></td><td>Published by an authorised staff key</td><td>The PublisherCap that signed the current revision has been revoked. Morse records only the sender's address, so the SDK reads the cap from the revision's Sui publish transaction (one GraphQL request per file). If that lookup fails, any revoked cap on the author's address fails the check.</td></tr>
     <tr><td><code>pinned</code></td><td>Fingerprint pinned on Arc</td><td>PinnedPay has no pin for the file. Its detail also says how much is outstanding, or that the file is closed.</td></tr>
     <tr><td><code>fingerprint</code></td><td>Walrus document matches Arc fingerprint</td><td>sha256 of the downloaded bytes, or the revision, differs from the pin.</td></tr>
     <tr><td><code>payee</code></td><td>Payee is consistent</td><td>The document's <code>payTo</code> differs from the payee PinnedPay will pay.</td></tr>
