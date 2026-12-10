@@ -4,6 +4,7 @@ import type { Signer } from "@mysten/sui/cryptography";
 import {
   COLLECTIONS,
   findEntry,
+  listEntryNames,
   morseContext,
   publishDocument,
   publisherSession,
@@ -33,13 +34,15 @@ import {
   type PinState,
 } from "./arc.js";
 import { canonicalJson, encodeInstructions, type EmailFindings, type Instructions } from "./instructions.js";
-import { evaluate, short, type Audit, type Check, type IdentityDoc, type ReceiptDoc, type Snapshot } from "./evaluate.js";
+import { blockRate, buildReceipt, locatePayment } from "./receipts.js";
+import { evaluate, reconcile, short, type Audit, type Check, type IdentityDoc, type ReceiptDoc, type Snapshot } from "./evaluate.js";
 
 export * from "./instructions.js";
 export * from "./arc.js";
 export * from "./morse.js";
 export * from "./abi.js";
 export * from "./evaluate.js";
+export * from "./receipts.js";
 
 export interface PinwireConfig {
   sui: SuiNetwork;
@@ -143,6 +146,42 @@ export class Pinwire {
       name: a.receipt.fileNo,
       bytes: new TextEncoder().encode(canonicalJson(a.receipt)),
     });
+  }
+
+  /**
+   * One pass of the receipts watcher: for every file in the company's publication, find the
+   * Arc payments with no matching receipt on Walrus, locate each one's transaction, and
+   * publish a receipt. Idempotent: a payment that already has a matching receipt is skipped.
+   */
+  async issueReceipts(
+    session: PublisherSession,
+    a: { company: string; publicationId: string; publisherCapId: string; onReceipt?: (r: ReceiptDoc, ms: number) => void },
+  ) {
+    const company = await getCompany(this.arc, a.company);
+    if (!company) throw new Error(`"${a.company}" is not registered`);
+    const files = await listEntryNames(this.morse, company.morsePublication, COLLECTIONS.closings);
+    const issued: ReceiptDoc[] = [];
+    let rate: Awaited<ReturnType<typeof blockRate>> | undefined;
+    for (const fileNo of files) {
+      const journal = await getJournal(this.arc, company.payContract, fileNo).catch(() => [] as JournalEntry[]);
+      if (!journal.some((e) => e.kind === "paid")) continue;
+      const entry = await findEntry(this.morse, company.morsePublication, COLLECTIONS.receipts, fileNo);
+      const receipts = entry ? await readHistory(this.morse, company.morsePublication, entry) : [];
+      const audit = reconcile([], journal, receipts);
+      const taken = new Set(audit.receipts.filter((r) => r.receipt).map((r) => `${r.receipt!.txHash}:${r.receipt!.logIndex}`));
+      for (const line of audit.unreceipted) {
+        const t0 = performance.now();
+        rate ??= await blockRate(this.arc);
+        const tx = await locatePayment(this.arc, company.payContract, fileNo, line, { taken, rate });
+        if (!tx) continue;
+        taken.add(`${tx.txHash}:${tx.logIndex}`);
+        const receipt = buildReceipt({ company: a.company, fileNo, chain: this.cfg.arc, payContract: company.payContract }, line, tx);
+        await this.publishReceipt(session, { publicationId: a.publicationId, publisherCapId: a.publisherCapId, receipt });
+        issued.push(receipt);
+        a.onReceipt?.(receipt, Math.round(performance.now() - t0));
+      }
+    }
+    return issued;
   }
 
   // ── payer API ──────────────────────────────────────────────────────────────

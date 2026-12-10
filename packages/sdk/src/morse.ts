@@ -192,6 +192,17 @@ export async function findEntry(ctx: MorseCtx, publicationId: string, collection
   return null;
 }
 
+/** Names of every entry in a collection (e.g. every file number under closings). */
+export async function listEntryNames(ctx: MorseCtx, publicationId: string, collection: string): Promise<string[]> {
+  const names: string[] = [];
+  try {
+    for await (const e of ctx.reader.scanEntries(toPublicationId(publicationId), collection)) names.push(e.name);
+  } catch (err) {
+    if ((err as Error).name !== "NotFoundError") throw err;
+  }
+  return names;
+}
+
 export interface RevisionView {
   id: number;
   author: string;

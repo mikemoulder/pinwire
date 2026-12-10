@@ -39,6 +39,8 @@ export interface ReceiptDoc {
   docHash: `0x${string}`;
   revision: number;
   txHash: `0x${string}`;
+  /** position of the Paid event in that transaction's logs */
+  logIndex: number;
   paidAt: string;
 }
 
@@ -219,7 +221,8 @@ export function reconcile(closings: RevisionView[], journal: JournalEntry[], rec
   };
   for (const e of journal) {
     for (const ra of revisions) if (!placed.has(ra.id) && ra.arcEntries.includes(e.index)) {
-      for (const earlier of revisions) if (earlier.id < ra.id && earlier.status === "never-pinned") putRevision(earlier);
+      // earlier revisions Arc never refers to (forgeries, or ones for a retired contract) go first
+      for (const earlier of revisions) if (earlier.id < ra.id && earlier.arcEntries.length === 0) putRevision(earlier);
       putRevision(ra);
     }
     timeline.push({ at: e.at, source: "arc", kind: e.kind, revision: e.kind === "frozen" || e.kind === "unfrozen" ? null : e.revision, journalIndex: e.index, ...describe(e) });

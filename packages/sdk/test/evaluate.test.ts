@@ -197,6 +197,7 @@ test("revisions written for a retired contract are not mistaken for unpinned for
   const e = evaluate(s);
   assert.equal(status(s).history, "pass");
   assert.deepEqual(e.audit.revisions.map((r) => r.status), ["other-contract", "active"]);
+  assert.deepEqual(e.audit.timeline.map((t) => `${t.source}:${t.revision}`), ["walrus:0", "walrus:1", "arc:1"]);
 });
 
 test("frozen file fails", async () => {
@@ -237,6 +238,7 @@ test("a receipt matching its Arc payment passes; a forged receipt fails", async 
     docHash: r0.docHash,
     revision: 0,
     txHash: `0x${"cd".repeat(32)}`,
+    logIndex: 0,
     paidAt: NOW.toISOString(),
   };
   s.receipts = [await revision(0, receipt, true, "0xowner")];
