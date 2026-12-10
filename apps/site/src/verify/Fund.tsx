@@ -141,7 +141,7 @@ export function FundPanel({ v, demoWallet, onFunded }: { v: VerifyResult; demoWa
     setCardOff(null);
     const t0 = performance.now();
     try {
-      const res = await fetch("/api/onramp/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ destinationAddress: plan.need.recipient }) });
+      const res = await fetch("/api/onramp/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ destinationAddress: plan.need.recipient, amount: (Number((plan.need.shortfall + 9_999n) / 10_000n) / 100).toFixed(2) }) });
       const body = await res.json().catch(() => ({}));
       if (res.status === 503 || res.status === 404 || res.status === 405) return setCardOff("Card top-ups are not switched on for this deployment yet. They need the operator's Circle Onramp key; bridging from another chain works now.");
       if (!res.ok) throw new Error(`on-ramp session: ${body.error ?? res.status}`);

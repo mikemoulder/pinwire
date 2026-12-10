@@ -19,6 +19,8 @@ export interface OnrampEnv {
   ONRAMP_REFERRER?: string;
   /** the asset filter's chain id for Arc (Onramp Kit docs: "arc") */
   ONRAMP_ARC_CHAIN?: string;
+  /** the chain Circle delivers to; it defaults to Ethereum when omitted */
+  ONRAMP_DEST_CHAIN?: string;
 }
 
 const SANDBOX = { baseUrl: "https://api-test.circle.com", widgetBaseUrl: "https://onramp-sandbox.arc.io" };
@@ -32,7 +34,7 @@ export async function onrampSession(request: Request, env: OnrampEnv): Promise<R
   const host = new URL(request.url).host;
   const origin = request.headers.get("origin");
   if (!origin || new URL(origin).host !== host) return reply(403, { error: "origin" });
-  let body: { destinationAddress?: unknown };
+  let body: { destinationAddress?: unknown; amount?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -48,11 +50,16 @@ export async function onrampSession(request: Request, env: OnrampEnv): Promise<R
       ...net,
       referrerDomain: env.ONRAMP_REFERRER ?? new URL(request.url).hostname,
     });
+    // destinationChain must be named: Circle defaults it to Ethereum, and the asset filter alone
+    // only pre-selects the widget's token row
+    const amount = typeof body.amount === "string" && /^\d{1,7}(\.\d{1,2})?$/.test(body.amount) ? body.amount : undefined;
     const session = await kit.createSession({
       appUserId: `buyer-${to.toLowerCase()}`,
       destinationAddress: to,
+      destinationChain: env.ONRAMP_DEST_CHAIN ?? "Arc",
+      ...(amount ? { amount, currency: "USD" } : {}),
       assets: { pairs: [{ token: "USDC", chain: env.ONRAMP_ARC_CHAIN ?? "arc" }] },
-    });
+    } as Parameters<typeof kit.createSession>[0]);
     return reply(200, { session, widgetBaseUrl: net.widgetBaseUrl, sandbox: net === SANDBOX });
   } catch (e) {
     return reply(502, { error: "circle", detail: (e as Error).message.split("\n")[0] });
