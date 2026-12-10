@@ -46,7 +46,7 @@ type Step =
   | { kind: "find"; error?: string; busy?: boolean }
   | { kind: "invoice" }
   | { kind: "paying"; stage: string }
-  | { kind: "paid"; hash: string; url: string; amount: bigint; at: Date; receiptMs?: number; receiptDone?: boolean };
+  | { kind: "paid"; hash: string; url: string; amount: bigint; at: Date; via: "card" | "demo"; receiptMs?: number; receiptDone?: boolean };
 
 export function Pay() {
   const params = new URLSearchParams(location.search);
@@ -56,7 +56,9 @@ export function Pay() {
   const [v, setV] = useState<VerifyResult | null>(null);
   const [step, setStep] = useState<Step>({ kind: "find" });
   const [howOpen, setHowOpen] = useState(false);
-  const [cardNote, setCardNote] = useState(false);
+  const [cardNote, setCardNote] = useState<string | null>(null);
+  const [card, setCard] = useState<{ phase: "loading" | "widget" | "arriving" | "error"; msg?: string; since?: number } | null>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
   const [payError, setPayError] = useState<string | null>(null);
   const top = useRef<HTMLDivElement>(null);
 
@@ -84,7 +86,7 @@ export function Pay() {
     }
   }
 
-  async function payWithDemoAccount() {
+  async function payWithDemoAccount(via: "card" | "demo" = "demo") {
     if (!cfg || !v?.instructions) return;
     setPayError(null);
     const fileNo = v.instructions.fileNo;
@@ -104,7 +106,7 @@ export function Pay() {
         setStep({ kind: "invoice" });
         return;
       }
-      setStep({ kind: "paid", hash: r.hash, url: r.url, amount: fresh.payable.amount, at: new Date() });
+      setStep({ kind: "paid", hash: r.hash, url: r.url, amount: fresh.payable.amount, at: new Date(), via });
       top.current?.scrollIntoView();
     } catch (e) {
       const m = (e as Error).message;
@@ -115,6 +117,54 @@ export function Pay() {
       );
       setStep({ kind: "invoice" });
     }
+  }
+
+  // Card: Circle's checkout buys the balance as USDC on Arc into the client's own account. When
+  // Circle reports the card payment, wait until the money is really there, then pay the invoice
+  // through Pinwire like any other payment (verified again first).
+  async function payByCard() {
+    if (!cfg || !v?.instructions) return;
+    if (!cfg.live) return setCardNote("Card payments run on the local demo server, which holds the Circle key. Use the demo there.");
+    setCardNote(null);
+    setCard({ phase: "loading" });
+    try {
+      const r = await api<{ off?: boolean; refused?: boolean; session: unknown; widgetBaseUrl: string; due: string; before: string }>("/api/pay/card-session", { fileNo: v.instructions.fileNo });
+      if (r.off) {
+        setCard(null);
+        return setCardNote("Card payments use Circle's checkout. They are not switched on for this server yet; use the demo account below.");
+      }
+      if (r.refused) {
+        setCard(null);
+        return setV(await pinwireFor(cfg).verify({ company: cfg.company, fileNo: v.instructions.fileNo }));
+      }
+      const { createOnrampKit } = await import("@circle-fin/onramp-kit");
+      setCard({ phase: "widget" });
+      await new Promise((ok) => requestAnimationFrame(ok));
+      createOnrampKit({ widgetBaseUrl: r.widgetBaseUrl }).mountIframe({
+        session: r.session,
+        container: cardRef.current!,
+        title: "Pay by card",
+        onDepositSubmitted: () => waitForCardMoney(Number(r.before) + Number(r.due)),
+        onDepositNotCompleted: (e: { code?: string }) => setCard({ phase: "error", msg: `The card payment was not completed (${e.code ?? "cancelled"}). Nothing was charged to this invoice.` }),
+        onInitializationError: (e: { code?: string }) => setCard({ phase: "error", msg: `The card checkout did not load (${e.code ?? "error"}).` }),
+      } as never);
+    } catch (e) {
+      setCard({ phase: "error", msg: `The card checkout could not start. (${(e as Error).message.split("\n")[0]})` });
+    }
+  }
+
+  async function waitForCardMoney(target: number) {
+    const since = Date.now();
+    setCard({ phase: "arriving", since });
+    while (Date.now() - since < 15 * 60_000) {
+      const b = await api<{ buyer: string }>("/api/demo/balances").catch(() => null);
+      if (b && Number(b.buyer) >= target - 1e-6) {
+        setCard(null);
+        return payWithDemoAccount("card");
+      }
+      await new Promise((ok) => setTimeout(ok, 4000));
+    }
+    setCard({ phase: "error", msg: "Circle accepted the card payment, but the money has not reached the account yet. Nothing has been paid to the invoice; try again in a few minutes." });
   }
 
   // the receipt: the office saves one on Walrus for each payment; show when it lands
@@ -276,15 +326,11 @@ export function Pay() {
                     <div className="pay-progress"><I.LoaderCircle className="bm-spin" /> {step.stage}…</div>
                   ) : (
                     <>
-                      <button className="btn btn--primary pay-btn" type="button" disabled={!v.ok} onClick={() => setCardNote(true)}>
+                      <button className="btn btn--primary pay-btn" type="button" disabled={!v.ok || !!card} onClick={payByCard}>
                         <I.CreditCard /> Pay with card or Apple Pay
                       </button>
-                      {cardNote && (
-                        <p className="pay-note">
-                          Card payments use Circle's checkout, which turns dollars into a digital dollar (USDC) for this invoice. They are not switched on in this demo yet; use the demo account below to see the rest.
-                        </p>
-                      )}
-                      <button className="btn btn--secondary pay-btn" type="button" disabled={!v.ok || !cfg.live} onClick={payWithDemoAccount}>
+                      {cardNote && <p className="pay-note">{cardNote}</p>}
+                      <button className="btn btn--secondary pay-btn" type="button" disabled={!v.ok || !cfg.live} onClick={() => payWithDemoAccount("demo")}>
                         <I.Wallet /> Pay with demo account
                       </button>
                       {!cfg.live && <p className="pay-note">The demo account runs on the local demo server.</p>}
@@ -312,6 +358,7 @@ export function Pay() {
           <dl className="bm-card pay-receipt">
             <div><dt>Amount</dt><dd>{dollars(step.amount)}</dd></div>
             <div><dt>Paid to</dt><dd>Brindlemoor Title &amp; Escrow, escrow account</dd></div>
+            <div><dt>Paid with</dt><dd>{step.via === "card" ? "Card, through Circle" : "Demo account"}</dd></div>
             <div><dt>For</dt><dd>{instr.property}</dd></div>
             <div><dt>Date</dt><dd>{step.at.toLocaleString("en-US", { dateStyle: "long", timeStyle: "short" })}</dd></div>
             <div><dt>Confirmation</dt><dd className="pay-mono">{step.hash.slice(2, 10).toUpperCase()}</dd></div>
@@ -333,6 +380,28 @@ export function Pay() {
             <a className="pay-alt" href={step.url} target="_blank" rel="noreferrer">Payment record <I.ExternalLink /></a>
           </div>
         </main>
+      )}
+
+      {card && (
+        <div className="pay-modal" role="dialog" aria-modal="true" aria-label="Pay by card">
+          <div className="pay-modal__box">
+            <div className="pay-modal__head">
+              <b>Pay by card</b>
+              <span>{v?.payable ? dollars(v.payable.amount) : ""} · Invoice {v?.instructions?.fileNo}</span>
+              <button type="button" aria-label="Close" onClick={() => setCard(null)} disabled={card.phase === "arriving"}><I.X /></button>
+            </div>
+            {card.phase === "loading" && <div className="pay-modal__msg"><I.LoaderCircle className="bm-spin" /> Opening the secure checkout</div>}
+            {card.phase === "arriving" && (
+              <div className="pay-modal__msg">
+                <I.LoaderCircle className="bm-spin" />
+                <div><b>Card payment accepted</b><span>Waiting for the money to arrive, then we pay your invoice. This usually takes under a minute.</span></div>
+              </div>
+            )}
+            {card.phase === "error" && <div className="pay-modal__msg is-bad"><I.CircleX /><span>{card.msg}</span></div>}
+            <div ref={cardRef} className="pay-modal__widget" hidden={card.phase !== "widget"} />
+            <p className="pay-modal__foot"><I.Lock /> Card details go to Circle, never to us. Circle turns the payment into digital dollars (USDC), and Pinwire makes sure they reach only our escrow account.</p>
+          </div>
+        </div>
       )}
 
       <footer className="pay-foot">

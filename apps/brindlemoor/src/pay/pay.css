@@ -126,3 +126,18 @@ html[data-buttons="arrow"] .pay-btn.btn--secondary:hover:not(:disabled) { backgr
 .pay-btn.btn--primary { border-radius: 999px; }
 .pay-nowrap { white-space: nowrap; }
 .pay-doc__no b { white-space: nowrap; }
+
+/* the card checkout, over the invoice */
+.pay-modal { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; background: rgba(17, 17, 17, .45); }
+.pay-modal__box { width: min(480px, 100%); max-height: calc(100vh - 32px); overflow: auto; display: grid; gap: 12px; padding: 18px; background: #fff; border-radius: 16px; box-shadow: 0 24px 64px -24px rgba(0,0,0,.45); }
+.pay-modal__head { display: grid; grid-template-columns: 1fr auto; column-gap: 12px; align-items: center; }
+.pay-modal__head b { font: 500 18px/1.3 var(--font-display); }
+.pay-modal__head span { grid-column: 1; font-size: 13.5px; color: var(--muted); }
+.pay-modal__head button { grid-column: 2; grid-row: 1 / span 2; display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--line); border-radius: 50%; background: #fff; cursor: pointer; }
+.pay-modal__widget { min-height: 600px; border-radius: 12px; overflow: hidden; }
+.pay-modal__widget iframe { width: 100%; min-height: 600px; border: 0; display: block; }
+.pay-modal__msg { display: flex; gap: 12px; align-items: flex-start; padding: 16px; border-radius: 12px; background: #f3f3f1; font-size: 14.5px; line-height: 1.45; }
+.pay-modal__msg div { display: grid; gap: 3px; }
+.pay-modal__msg.is-bad { background: var(--bad-bg); color: #7d1a14; }
+.pay-modal__foot { display: flex; gap: 8px; margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+.pay-modal__foot svg { width: 14px; height: 14px; margin-top: 1px; }

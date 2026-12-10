@@ -243,6 +243,35 @@ const routes: Record<string, (body: any) => Promise<unknown>> = {
     return { state: r.state, ms: Math.round(performance.now() - t0), from: route.source.label, burn: usdc.format(route.burn), target: usdc.format(q.need.due), steps: bridgeSteps(r as never) };
   },
 
+  // CARD: a Circle Onramp sandbox session that buys exactly the invoice's balance as USDC on Arc,
+  // delivered to the client's own account (the demo buyer). The key stays in .env on this
+  // machine. The page pays the invoice only after the USDC has arrived (it watches the balance),
+  // so the card step can never be faked by money already in the account.
+  "POST /api/pay/card-session": async (b) => {
+    const key = process.env.CIRCLE_ONRAMP_API_KEY;
+    if (!key) return { off: true };
+    const dep = d();
+    const fileNo = b.fileNo ?? dep.fileNo!;
+    const v = await p().verify({ company: dep.companySlug!, fileNo });
+    if (!v.ok || !v.payable) return { refused: true };
+    const prod = process.env.ONRAMP_ENV === "production";
+    const net = prod
+      ? { baseUrl: "https://api.circle.com", widgetBaseUrl: "https://onramp.arc.io" }
+      : { baseUrl: "https://api-test.circle.com", widgetBaseUrl: "https://onramp-sandbox.arc.io" };
+    const { createOnrampServerKit } = await import("@circle-fin/onramp-kit/server");
+    const kit = createOnrampServerKit({ apiKey: key, ...net, referrerDomain: process.env.ONRAMP_REFERRER ?? "brindlemoor.pages.dev" });
+    const session = await kit.createSession({
+      appUserId: `client-${fileNo}`,
+      destinationAddress: evm.buyer.address,
+      destinationChain: "Arc",
+      amount: usdc.format(v.payable.amount),
+      currency: "USD",
+      assets: { pairs: [{ token: "USDC", chain: "arc" }] },
+    } as never);
+    const before = await usdcBalance(p().arc, evm.buyer.address);
+    return { session, widgetBaseUrl: net.widgetBaseUrl, sandbox: !prod, due: usdc.format(v.payable.amount), before: usdc.format(before) };
+  },
+
   "GET /api/demo/balances": async () => {
     const out: Record<string, string> = {};
     for (const k of ["buyer", "escrow", "attacker"] as const) out[k] = usdc.format(await usdcBalance(p().arc, evm[k].address));
