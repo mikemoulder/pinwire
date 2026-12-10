@@ -1,0 +1,79 @@
+{
+ "note": "Credits for the photographs in this folder: photos.mjs credits prints the footer block for the ones the pages use.",
+ "photos": [
+  {
+   "file": "photo-f61831510.webp",
+   "files": [
+    "photo-f61831510-500.webp",
+    "photo-f61831510-960.webp",
+    "photo-f61831510.webp"
+   ],
+   "id": "f61831510",
+   "alt": "Smiling woman with a phone (Unsplash)",
+   "by": "rawpixel.com rawpixel",
+   "licence": "CC0",
+   "licenceUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+   "page": "https://commons.wikimedia.org/wiki/File:Smiling_woman_with_a_phone_(Unsplash).jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-f61829414.webp",
+   "files": [
+    "photo-f61829414-500.webp",
+    "photo-f61829414-960.webp",
+    "photo-f61829414.webp"
+   ],
+   "id": "f61829414",
+   "alt": "Woman knitwear car (Unsplash)",
+   "by": "Brooke Cagle brookecagle",
+   "licence": "CC0",
+   "licenceUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+   "page": "https://commons.wikimedia.org/wiki/File:Woman_knitwear_car_(Unsplash).jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-f61758175.webp",
+   "files": [
+    "photo-f61758175-500.webp",
+    "photo-f61758175-960.webp",
+    "photo-f61758175.webp"
+   ],
+   "id": "f61758175",
+   "alt": "Brunette woman near brick wall (Unsplash)",
+   "by": "Martin Miranda martinmiranda",
+   "licence": "CC0",
+   "licenceUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+   "page": "https://commons.wikimedia.org/wiki/File:Brunette_woman_near_brick_wall_(Unsplash).jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-f61848389-960.webp",
+   "files": [
+    "photo-f61848389-500.webp",
+    "photo-f61848389-960.webp"
+   ],
+   "id": "f61848389",
+   "alt": "Man vanguard glasses outdoors (Unsplash)",
+   "by": "Seth Doyle sethdoylee",
+   "licence": "CC0",
+   "licenceUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+   "page": "https://commons.wikimedia.org/wiki/File:Man_vanguard_glasses_outdoors_(Unsplash).jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-f62055463.webp",
+   "files": [
+    "photo-f62055463-500.webp",
+    "photo-f62055463-960.webp",
+    "photo-f62055463.webp"
+   ],
+   "id": "f62055463",
+   "alt": "Sitting And Smiling (Unsplash)",
+   "by": "Brooke Cagle brookecagle",
+   "licence": "CC0",
+   "licenceUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+   "page": "https://commons.wikimedia.org/wiki/File:Sitting_And_Smiling_(Unsplash).jpg",
+   "source": "Wikimedia Commons"
+  }
+ ]
+}

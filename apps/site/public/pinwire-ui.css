@@ -102,3 +102,9 @@
   .pw-checks--full li { grid-template-columns: minmax(0, 1fr); gap: 2px; }
 }
 .pw-code pre { white-space: pre-wrap; }
+
+/* closing officers: real portraits in the avatars */
+.ui-avatar.pw-face { overflow: hidden; padding: 0; }
+.ui-avatar.pw-face img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; display: block; }
+.pw-officer { grid-column: 1 / -1; display: inline-flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 13px; color: var(--u-text-2); }
+.pw-officer img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; }
