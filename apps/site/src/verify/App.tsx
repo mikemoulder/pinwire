@@ -3,6 +3,7 @@ import { createWalletClient, custom } from "viem";
 import { aggregatorUrl, arcExplorerAddress, arcExplorerTx, usdc, type Check, type VerifyResult } from "@pinwire/sdk";
 import { config, demoWalletAvailable, follows, pinwire, short, usd, type Followed } from "./lib";
 import * as I from "./icons";
+import { FundPanel } from "./Fund";
 
 type Verdict = "checking" | "safe" | "stop";
 const keyOf = (f: { company: string; fileNo: string }) => `${f.company}/${f.fileNo}`;
@@ -451,6 +452,7 @@ function FileScreen({
                   )}
                 </div>
               )}
+              {v.ok && remaining > 0n && pay.kind !== "done" && <FundPanel v={v} demoWallet={demoWallet} onFunded={() => run(checked, true)} />}
               {pay.kind === "done" && (
                 <div className="vf-paid">
                   <I.CircleCheck />

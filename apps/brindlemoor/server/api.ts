@@ -12,6 +12,10 @@ import {
   arcExplorerTx,
   controlOnArc,
   proposeAdminOnArc,
+  planFunding,
+  quoteFunding,
+  bridgeRequest,
+  bridgeSteps,
   type Instructions,
   type ReceiptDoc,
 } from "@pinwire/sdk";
@@ -222,12 +226,43 @@ const routes: Record<string, (body: any) => Promise<unknown>> = {
   // The two emails for the current closing (the real one and the forged one)
   "GET /api/demo/emails": async () => demoEmails(d(), evm.escrow.address, evm.attacker.address),
 
+  // Funding the demo buyer wallet on Arc from USDC it holds on other chains (CCTP + Circle's
+  // forwarder). The same SDK plan Verify runs in the browser for a connected wallet; here the
+  // buyer key signs on the dev server.
+  "GET /api/demo/fund-plan": async () => {
+    const q = await demoQuote(d().fileNo!);
+    return { ...q, routes: q.routes.map((r) => ({ ...r, source: r.source.chain })) };
+  },
+  "POST /api/demo/fund": async (b) => {
+    const q = await demoQuote(b.fileNo ?? d().fileNo!);
+    const route = b.from ? q.routes.find((r) => r.source.chain === b.from) : q.routes[0];
+    if (!route?.usable) return { refused: true, reason: route?.reason ?? "no usable source chain" };
+    const { kit, adapter } = await demoBridge();
+    const t0 = performance.now();
+    const r = await kit.bridge(bridgeRequest(ARC_NET, q.need, route, adapter) as never);
+    return { state: r.state, ms: Math.round(performance.now() - t0), from: route.source.label, burn: usdc.format(route.burn), target: usdc.format(q.need.due), steps: bridgeSteps(r as never) };
+  },
+
   "GET /api/demo/balances": async () => {
     const out: Record<string, string> = {};
     for (const k of ["buyer", "escrow", "attacker"] as const) out[k] = usdc.format(await usdcBalance(p().arc, evm[k].address));
     return out;
   },
 };
+
+async function demoBridge() {
+  const [{ BridgeKit }, { createViemAdapterFromPrivateKey }] = await Promise.all([import("@circle-fin/bridge-kit"), import("@circle-fin/adapter-viem-v2")]);
+  return { kit: new BridgeKit(), adapter: createViemAdapterFromPrivateKey({ privateKey: process.env.ARC_BUYER_KEY as `0x${string}` }) };
+}
+
+async function demoQuote(fileNo: string) {
+  const dep = d();
+  const v = await p().verify({ company: dep.companySlug!, fileNo });
+  if (!v.payable) throw new Error(`${fileNo} is not payable`);
+  const need = planFunding({ due: v.payable.amount, onArc: await usdcBalance(p().arc, evm.buyer.address), buyer: evm.buyer.address, payee: v.payable.payTo, payContract: v.payable.payContract });
+  const { kit, adapter } = await demoBridge();
+  return quoteFunding(kit as never, adapter, ARC_NET, need);
+}
 
 export async function handle(req: IncomingMessage, res: ServerResponse, next: () => void) {
   const path = (req.url ?? "").split("?")[0];
