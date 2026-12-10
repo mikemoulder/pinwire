@@ -2,7 +2,7 @@
 // server (see vite.config.ts) so private keys stay in .env on this machine and never reach
 // the browser bundle. The public build ships the buyer page only, with an injected wallet.
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { Pinwire, revokeStaffCap, issueStaffCap, usdcBalance, usdc, PinnedPayAbi, arcExplorerTx, type Instructions } from "@pinwire/sdk";
+import { Pinwire, revokeStaffCap, issueStaffCap, usdcBalance, usdc, getPin, arcExplorerTx, type Instructions } from "@pinwire/sdk";
 import { sui, evm, SUI_NET, ARC_NET, loadDep, saveDep, wallet, json } from "../../../scripts/env.js";
 import { closingInstructions, demoEmails, nextFileNo } from "../../../scripts/demo-data.js";
 
@@ -90,12 +90,20 @@ const routes: Record<string, (body: any) => Promise<unknown>> = {
     return { morse: r.morse, arcTx: r.arc.hash };
   },
 
+  // CANCEL a queued payee change. Re-pinning the payee Arc already enforces takes effect at
+  // once and clears the pending change in the same transaction, and it republishes that
+  // document on Walrus, so both chains agree again (a bare cancelPending would leave the
+  // rejected document as the Walrus head and the buyer stuck on red).
   "POST /api/console/cancel-pending": async () => {
     const dep = d();
-    const w = wallet(p(), "title");
-    const hash = await w.writeContract({ address: dep.payContract!, abi: PinnedPayAbi, functionName: "cancelPending", args: [dep.fileNo!] });
-    await p().arc.public.waitForTransactionReceipt({ hash });
-    return { arcTx: hash };
+    const { active, pending } = await getPin(p().arc, dep.payContract!, dep.fileNo!);
+    if (!pending.exists) return { nothingPending: true };
+    const r = await p().publishInstructions(p().publisher(sui.owner), wallet(p(), "title"), {
+      publicationId: dep.publicationId!,
+      publisherCapId: dep.ownerPublisherCapId!,
+      instructions: instructions(active.payTo),
+    });
+    return { morse: r.morse, arcTx: r.arc.hash, keptPayee: active.payTo };
   },
 
   // RESET: open the company's next closing (new file number), published by staff and pinned
