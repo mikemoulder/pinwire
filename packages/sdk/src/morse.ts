@@ -203,32 +203,39 @@ export interface RevisionView {
   authorCapRevoked: boolean | null; // null = author holds no cap for this publication
 }
 
-/** Every revision of an entry, oldest first, with content and fingerprint. */
+/**
+ * Every revision of an entry, oldest first, with content and fingerprint. Blobs are read in
+ * parallel (a file with eight revisions costs one Walrus round trip, not eight), and each
+ * author's PublisherCap status is looked up once.
+ */
 export async function readHistory(ctx: MorseCtx, publicationId: string, entry: Entry): Promise<RevisionView[]> {
-  const capCache = new Map<string, boolean | null>();
-  const out: RevisionView[] = [];
-  for (const rev of entry.revisions) {
-    const bytes = await ctx.blobs.readBlobRef(rev.blobRef);
-    const author = rev.author as string;
-    if (!capCache.has(author)) capCache.set(author, await authorRevoked(ctx, publicationId, author));
-    let json: unknown = null;
-    try {
-      json = JSON.parse(new TextDecoder().decode(bytes));
-    } catch {
-      /* non-JSON revision */
-    }
-    out.push({
-      id: rev.id,
-      author,
-      isPublicHead: entry.publicHead === rev.id,
-      blobObjectId: rev.blobRef.kind === "blob" ? (rev.blobRef.blobObjectId as string) : null,
-      bytes,
-      docHash: await sha256Hex(bytes),
-      json,
-      authorCapRevoked: capCache.get(author)!,
-    });
-  }
-  return out;
+  const caps = new Map<string, Promise<boolean | null>>();
+  const capOf = (author: string) => {
+    if (!caps.has(author)) caps.set(author, authorRevoked(ctx, publicationId, author));
+    return caps.get(author)!;
+  };
+  return Promise.all(
+    entry.revisions.map(async (rev): Promise<RevisionView> => {
+      const author = rev.author as string;
+      const [bytes, authorCapRevoked] = await Promise.all([ctx.blobs.readBlobRef(rev.blobRef), capOf(author)]);
+      let json: unknown = null;
+      try {
+        json = JSON.parse(new TextDecoder().decode(bytes));
+      } catch {
+        /* non-JSON revision */
+      }
+      return {
+        id: rev.id,
+        author,
+        isPublicHead: entry.publicHead === rev.id,
+        blobObjectId: rev.blobRef.kind === "blob" ? (rev.blobRef.blobObjectId as string) : null,
+        bytes,
+        docHash: await sha256Hex(bytes),
+        json,
+        authorCapRevoked,
+      };
+    }),
+  );
 }
 
 /** true/false = the author's PublisherCap for this publication is revoked / active. */

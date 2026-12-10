@@ -16,23 +16,30 @@ import {
 import {
   arcContext,
   getCompany,
+  getJournal,
   getPin,
   payContractInfo,
   payOnArc,
   pinOnArc,
+  signPayment,
+  submitSignedPayment,
   usdc,
   type ArcCtx,
   type ArcNetwork,
   type ArcWallet,
   type Company,
+  type JournalEntry,
+  type PayContractInfo,
   type PinState,
 } from "./arc.js";
-import { canonicalJson, encodeInstructions, scanEmail, type EmailFindings, type Instructions } from "./instructions.js";
+import { canonicalJson, encodeInstructions, type EmailFindings, type Instructions } from "./instructions.js";
+import { evaluate, short, type Audit, type Check, type IdentityDoc, type ReceiptDoc, type Snapshot } from "./evaluate.js";
 
 export * from "./instructions.js";
 export * from "./arc.js";
 export * from "./morse.js";
 export * from "./abi.js";
+export * from "./evaluate.js";
 
 export interface PinwireConfig {
   sui: SuiNetwork;
@@ -42,37 +49,27 @@ export interface PinwireConfig {
   arcRpcUrl?: string;
 }
 
-export interface IdentityDoc {
-  schema: "pinwire/identity@1";
-  slug: string;
-  name: string;
-  arcNetwork: ArcNetwork;
-  registry: `0x${string}`;
-  payContract: `0x${string}`;
-  arcAdmin: `0x${string}`;
-}
-
-export type CheckStatus = "pass" | "fail" | "warn";
-export interface Check {
-  id: string;
-  label: string;
-  status: CheckStatus;
-  detail: string;
-}
-
 export interface VerifyResult {
   ok: boolean;
   company: Company | null;
   /** The company's identity document from Walrus (its display name and Arc links). */
   identity: IdentityDoc | null;
+  /** PinnedPay roles and settings read from Arc */
+  contract: PayContractInfo | null;
   instructions: Instructions | null;
   history: RevisionView[];
   current: RevisionView | null;
   pin: PinState | null;
+  /** every pin, payee change, freeze and payment for the file, from Arc */
+  journal: JournalEntry[];
+  /** Walrus revisions and receipts matched against the Arc journal */
+  audit: Audit;
   email: EmailFindings | null;
   checks: Check[];
-  payable: { payContract: `0x${string}`; fileNo: string; docHash: `0x${string}`; amount: bigint } | null;
+  payable: { payContract: `0x${string}`; fileNo: string; docHash: `0x${string}`; payTo: `0x${string}`; amount: bigint } | null;
   links: { publication?: string; blob?: string; payContract?: string };
+  /** milliseconds spent reading each chain, for the UI */
+  timings: { arcMs: number; walrusMs: number; totalMs: number };
 }
 
 export class Pinwire {
@@ -137,12 +134,13 @@ export class Pinwire {
     });
   }
 
-  async publishReceipt(session: PublisherSession, a: { publicationId: string; publisherCapId: string; fileNo: string; receipt: Record<string, unknown> }) {
+  /** Attest an Arc payment on Walrus. Verify checks every field against the journal line. */
+  async publishReceipt(session: PublisherSession, a: { publicationId: string; publisherCapId: string; receipt: ReceiptDoc }) {
     return publishDocument(session, {
       publicationId: a.publicationId,
       publisherCapId: a.publisherCapId,
       collection: COLLECTIONS.receipts,
-      name: a.fileNo,
+      name: a.receipt.fileNo,
       bytes: new TextEncoder().encode(canonicalJson(a.receipt)),
     });
   }
@@ -165,188 +163,98 @@ export class Pinwire {
     return readHistory(this.morse, company.morsePublication, e);
   }
 
-  /** Run every check. `ok` is true only if nothing failed. */
-  async verify(a: { company: string; fileNo: string; pastedEmail?: string; now?: Date }): Promise<VerifyResult> {
-    const checks: Check[] = [];
-    const add = (id: string, label: string, status: CheckStatus, detail: string) => checks.push({ id, label, status, detail });
-    const now = a.now ?? new Date();
-    const r: VerifyResult = {
-      ok: false,
+  /**
+   * Every network read verify() needs, in parallel where the chains allow it. The Walrus
+   * reads (identity, instruction revisions, receipts) and the Arc reads (contract roles,
+   * pin, journal) only depend on the registry entry, so they run side by side.
+   */
+  async snapshot(a: { company: string; fileNo: string; pastedEmail?: string; now?: Date }): Promise<Snapshot & { timings: VerifyResult["timings"] }> {
+    const t0 = performance.now();
+    const snap: Snapshot = {
+      query: { company: a.company, fileNo: a.fileNo, pastedEmail: a.pastedEmail },
+      now: a.now ?? new Date(),
       company: null,
+      contract: null,
       identity: null,
-      instructions: null,
-      history: [],
-      current: null,
+      closings: [],
       pin: null,
-      email: a.pastedEmail ? scanEmail(a.pastedEmail) : null,
-      checks,
-      payable: null,
-      links: {},
+      journal: [],
+      receipts: [],
     };
-    const done = () => ((r.ok = !checks.some((c) => c.status === "fail")), r);
-
-    // 1. company, from the on-chain registry
     const company = await getCompany(this.arc, a.company);
-    r.company = company;
-    if (!company) {
-      add("company", "Company is registered", "fail", `"${a.company}" is not in the Pinwire registry on Arc.`);
-      return done();
-    }
-    add("company", "Company is registered", "pass", `${company.morseSlug} → Morse publication ${short(company.morsePublication)}`);
-    add(
-      "verified",
-      "Company identity verified",
-      company.verified ? "pass" : "fail",
-      company.verified ? "Registry operator verified this company." : "This company has not been verified. Do not send money.",
-    );
-    r.links.payContract = company.payContract;
+    snap.company = company;
+    if (!company) return { ...snap, timings: { arcMs: Math.round(performance.now() - t0), walrusMs: 0, totalMs: Math.round(performance.now() - t0) } };
 
-    // 2. the two chains point at each other
-    const [info, identityEntry] = await Promise.all([
-      payContractInfo(this.arc, company.payContract),
-      findEntry(this.morse, company.morsePublication, COLLECTIONS.identity, "arc"),
+    const pub = company.morsePublication;
+    const timed = async <T>(p: Promise<T>): Promise<[T, number]> => {
+      const t = performance.now();
+      const v = await p;
+      return [v, performance.now() - t];
+    };
+    const history = async (collection: string, name: string) => {
+      const e = await findEntry(this.morse, pub, collection, name);
+      return e ? readHistory(this.morse, pub, e) : [];
+    };
+    const [[arc, arcMs], [walrus, walrusMs]] = await Promise.all([
+      timed(
+        Promise.all([
+          payContractInfo(this.arc, company.payContract).catch(() => null),
+          getPin(this.arc, company.payContract, a.fileNo).catch(() => null),
+          getJournal(this.arc, company.payContract, a.fileNo).catch(() => [] as JournalEntry[]),
+        ]),
+      ),
+      timed(Promise.all([history(COLLECTIONS.identity, "arc"), history(COLLECTIONS.closings, a.fileNo), history(COLLECTIONS.receipts, a.fileNo)])),
     ]);
-    let identity: IdentityDoc | null = null;
-    if (identityEntry) {
-      const ih = await readHistory(this.morse, company.morsePublication, identityEntry);
-      const head = ih.find((v) => v.isPublicHead) ?? ih.at(-1);
-      identity = (head?.json as IdentityDoc) ?? null;
-    }
-    r.identity = identity;
-    const linked =
-      info.morsePublication === company.morsePublication &&
-      info.admin.toLowerCase() === company.admin.toLowerCase() &&
-      !!identity &&
-      identity.payContract.toLowerCase() === company.payContract.toLowerCase() &&
-      identity.arcAdmin.toLowerCase() === company.admin.toLowerCase();
-    add(
-      "link",
-      "Arc and Walrus identities match",
-      linked ? "pass" : "fail",
-      linked
-        ? "Arc contract names this Morse publication, and the publication names this Arc contract."
-        : "The Arc registry and the Morse publication do not point at each other.",
-    );
-
-    // 3. the instructions on Walrus
-    const entry = await findEntry(this.morse, company.morsePublication, COLLECTIONS.closings, a.fileNo);
-    if (!entry || entry.publicHead === null) {
-      add("found", "Instructions published", "fail", `No published instructions for ${a.fileNo}.`);
-      return done();
-    }
-    r.history = await readHistory(this.morse, company.morsePublication, entry);
-    const current = r.history.find((v) => v.isPublicHead)!;
-    r.current = current;
-    r.instructions = current.json as Instructions;
-    r.links.blob = current.blobObjectId ?? undefined;
-    add("found", "Instructions published", "pass", `Revision ${current.id} of ${r.history.length}, stored on Walrus.`);
-
-    add(
-      "author",
-      "Published by an authorised staff key",
-      current.authorCapRevoked === false ? "pass" : "fail",
-      current.authorCapRevoked === false
-        ? `Author ${short(current.author)} holds an active PublisherCap.`
-        : current.authorCapRevoked === true
-          ? `Author ${short(current.author)}'s PublisherCap has been REVOKED.`
-          : `Author ${short(current.author)} holds no PublisherCap for this company.`,
-    );
-
-    // 4. the pin on Arc
-    const pin = await getPin(this.arc, company.payContract, a.fileNo);
-    r.pin = pin;
-    if (!pin.active.exists) {
-      add("pinned", "Fingerprint pinned on Arc", "fail", "The company has not pinned these instructions on Arc.");
-      return done();
-    }
-    add(
-      "pinned",
-      "Fingerprint pinned on Arc",
-      "pass",
-      `PinnedPay ${short(company.payContract)}, file ${a.fileNo}, pinned ${new Date(Number(pin.active.pinnedAt) * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC.`,
-    );
-    const hashOk = pin.active.docHash.toLowerCase() === current.docHash.toLowerCase();
-    const revOk = Number(pin.active.revision) === current.id;
-    add(
-      "fingerprint",
-      "Walrus document matches Arc fingerprint",
-      hashOk && revOk ? "pass" : "fail",
-      hashOk && revOk
-        ? `sha256 ${short(current.docHash)} matches the pin (revision ${current.id}).`
-        : `Walrus revision ${current.id} hashes to ${short(current.docHash)}, but Arc pins revision ${pin.active.revision} (${short(pin.active.docHash)}). The two chains disagree.`,
-    );
-
-    const instr = r.instructions;
-    const payeeOk =
-      !!instr &&
-      instr.payTo?.toLowerCase() === pin.active.payTo.toLowerCase() &&
-      instr.payContract?.toLowerCase() === company.payContract.toLowerCase();
-    add(
-      "payee",
-      "Payee is consistent",
-      payeeOk ? "pass" : "fail",
-      payeeOk ? `Funds go to ${short(pin.active.payTo)} via ${short(company.payContract)}.` : "Payee in the document differs from the payee enforced on Arc.",
-    );
-
-    if (pin.pending.exists) {
-      const eff = new Date(Number(pin.pending.effectiveAt) * 1000);
-      add(
-        "pending",
-        "No payee change in progress",
-        "fail",
-        `A change of payee to ${short(pin.pending.payTo)} was requested and takes effect ${eff.toISOString()}. Payments are frozen until then; call the title company on a number you already have.`,
-      );
-    } else {
-      add("pending", "No payee change in progress", "pass", "Payee unchanged.");
-    }
-
-    if (instr?.validUntil) {
-      const expired = new Date(instr.validUntil) < now;
-      add("expiry", "Instructions are current", expired ? "fail" : "pass", expired ? `Expired ${instr.validUntil}.` : `Valid until ${instr.validUntil}.`);
-    }
-
-    // 5. the pasted email, compared (never trusted)
-    if (r.email) {
-      const allowed = new Set([pin.active.payTo.toLowerCase(), company.payContract.toLowerCase()]);
-      const bad = r.email.addresses.filter((x) => !allowed.has(x.toLowerCase()));
-      if (r.email.addresses.length === 0) {
-        add(
-          "email-address",
-          "Email matches pinned instructions",
-          r.email.bankDetails ? "fail" : "warn",
-          r.email.bankDetails
-            ? "This email asks you to pay to bank details. The pinned instructions only accept payment through Arc."
-            : "No payment address found in the email.",
-        );
-      } else if (bad.length) {
-        add(
-          "email-address",
-          "Email matches pinned instructions",
-          "fail",
-          `${bad.map(short).join(", ")} is NOT in ${company.morseSlug}'s pinned instructions (revision ${current.id}). This is the address a scammer would use.`,
-        );
-      } else {
-        add("email-address", "Email matches pinned instructions", "pass", "Every address in the email matches the pinned payee.");
-      }
-      const otherFiles = r.email.fileNos.filter((f) => f !== a.fileNo);
-      if (otherFiles.length) add("email-file", "Email refers to your closing", "warn", `Email mentions ${otherFiles.join(", ")}, not ${a.fileNo}.`);
-      if (r.email.urgencyFlags.length)
-        add("email-tone", "No pressure tactics", "warn", `Common scam phrasing: "${r.email.urgencyFlags.join('", "')}".`);
-    }
-
-    if (instr && hashOk) {
-      const remaining = pin.active.amount - pin.active.paid;
-      r.payable = { payContract: company.payContract, fileNo: a.fileNo, docHash: current.docHash, amount: remaining };
-    }
-    return done();
+    [snap.contract, snap.pin, snap.journal] = arc;
+    const [identity, closings, receipts] = walrus;
+    const idHead = identity.find((v) => v.isPublicHead) ?? identity.at(-1);
+    snap.identity = (idHead?.json as IdentityDoc) ?? null;
+    snap.closings = closings;
+    snap.receipts = receipts;
+    return { ...snap, timings: { arcMs: Math.round(arcMs), walrusMs: Math.round(walrusMs), totalMs: Math.round(performance.now() - t0) } };
   }
 
+  /** Read both chains, then run every check. `ok` is true only if nothing failed. */
+  async verify(a: { company: string; fileNo: string; pastedEmail?: string; now?: Date }): Promise<VerifyResult> {
+    const snap = await this.snapshot(a);
+    const e = evaluate(snap);
+    return {
+      ok: e.ok,
+      company: snap.company,
+      identity: snap.identity,
+      contract: snap.contract,
+      instructions: e.instructions,
+      history: snap.closings,
+      current: e.current,
+      pin: snap.pin,
+      journal: snap.journal,
+      audit: e.audit,
+      email: e.email,
+      checks: e.checks,
+      payable: e.payable,
+      links: { payContract: snap.company?.payContract, blob: e.current?.blobObjectId ?? undefined },
+      timings: snap.timings,
+    };
+  }
+
+  /** Pay with an approval (two transactions: approve, then pay). */
   async pay(v: VerifyResult, wallet: ArcWallet, amount?: bigint) {
     if (!v.ok || !v.payable) throw new Error("Refusing to pay: verification did not pass.");
     return payOnArc(this.arc, wallet, { ...v.payable, amount: amount ?? v.payable.amount });
   }
+
+  /**
+   * Sign a payment for exactly what verify() saw (file, fingerprint, payee). The signature
+   * moves nothing by itself; submitPayment() or any relayer puts it on chain.
+   */
+  async signPayment(v: VerifyResult, wallet: ArcWallet, amount?: bigint) {
+    if (!v.ok || !v.payable) throw new Error("Refusing to sign: verification did not pass.");
+    return signPayment(this.arc, wallet, { ...v.payable, amount: amount ?? v.payable.amount });
+  }
+
+  async submitPayment(relayer: ArcWallet, signed: Awaited<ReturnType<typeof signPayment>>) {
+    return submitSignedPayment(this.arc, relayer, signed);
+  }
 }
 
-export function short(s: string) {
-  return s.length > 14 ? `${s.slice(0, 6)}…${s.slice(-4)}` : s;
-}
+
