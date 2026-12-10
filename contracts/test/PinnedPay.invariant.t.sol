@@ -153,6 +153,19 @@ contract PinnedPayInvariantTest {
         if (a.closed) require(a.paid == a.amount, "closed before paid in full");
     }
 
+    /// The journal's Paid lines add up to exactly the USDC that moved, and nothing else.
+    function invariant_journalMatchesMoney() public view {
+        PinnedPay.Entry[] memory j = pp.journal(h.FILE());
+        uint256 paid;
+        uint64 last;
+        for (uint256 i; i < j.length; i++) {
+            if (j[i].kind == PinnedPay.Kind.Paid) paid += j[i].amount;
+            require(j[i].at >= last, "journal out of order");
+            last = j[i].at;
+        }
+        require(paid == h.totalPaid(), "journal and money disagree");
+    }
+
     /// No payee change ever took effect before its cooldown.
     function invariant_noEarlyPayeeSwitch() public view {
         require(h.earlyPayeeSwitches() == 0, "payee switched early");

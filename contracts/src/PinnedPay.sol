@@ -69,6 +69,21 @@ contract PinnedPay {
         bool exists;
     }
 
+    /// One line of a file's on-chain journal. The journal is the audit trail a buyer's
+    /// browser reads in a single call: Arc RPCs cap log queries at under 10k blocks
+    /// (about 83 minutes), so rebuilding a week of history from logs would take ~120 calls.
+    enum Kind { Pinned, ChangeQueued, ChangeCancelled, ChangePromoted, Paid, Frozen, Unfrozen, Closed }
+
+    struct Entry {
+        Kind kind;
+        uint64 at;            // block timestamp
+        uint64 revision;      // Morse revision the entry refers to (0 when not applicable)
+        address actor;        // who did it: admin, guardian, payer, or anyone for promotions
+        address payTo;
+        bytes32 docHash;
+        uint256 amount;       // pinned amount, or the amount paid for Paid entries
+    }
+
     IUSDC public immutable usdc;
     uint64 public immutable cooldown;
     address public admin;
@@ -79,6 +94,7 @@ contract PinnedPay {
 
     mapping(bytes32 => Pin) private pins;
     mapping(bytes32 => Pending) private pendings;
+    mapping(bytes32 => Entry[]) private journals;
 
     event Pinned(bytes32 indexed fileKey, string fileNo, bytes32 docHash, string blobId, uint64 revision, address payTo, uint256 amount);
     event PayeeChangeQueued(bytes32 indexed fileKey, string fileNo, bytes32 docHash, string blobId, uint64 revision, address oldPayTo, address newPayTo, uint64 effectiveAt);
@@ -166,14 +182,18 @@ contract PinnedPay {
             p.pinnedAt = uint64(block.timestamp);
             p.exists = true;
             if (pendings[k].exists) {
+                Pending storage c = pendings[k];
+                _log(k, Kind.ChangeCancelled, c.revision, c.payTo, c.docHash, c.amount);
                 delete pendings[k];
                 emit PayeeChangeCancelled(k, fileNo, msg.sender);
             }
+            _log(k, Kind.Pinned, revision, payTo, docHash, amount);
             emit Pinned(k, fileNo, docHash, blobId, revision, payTo, amount);
             _closeIfPaid(k, fileNo, p);
         } else {
             uint64 eff = uint64(block.timestamp) + cooldown;
             pendings[k] = Pending(docHash, blobId, revision, payTo, amount, eff, true);
+            _log(k, Kind.ChangeQueued, revision, payTo, docHash, amount);
             emit PayeeChangeQueued(k, fileNo, docHash, blobId, revision, p.payTo, payTo, eff);
         }
     }
@@ -184,6 +204,8 @@ contract PinnedPay {
         if (msg.sender != admin && msg.sender != guardian) revert NotAuthorized();
         bytes32 k = fileKey(fileNo);
         if (!pendings[k].exists) revert NothingPending();
+        Pending storage c = pendings[k];
+        _log(k, Kind.ChangeCancelled, c.revision, c.payTo, c.docHash, c.amount);
         delete pendings[k];
         emit PayeeChangeCancelled(k, fileNo, msg.sender);
     }
@@ -200,6 +222,7 @@ contract PinnedPay {
         bytes32 k = fileKey(fileNo);
         if (!pins[k].exists) revert UnknownFile();
         pins[k].frozen = true;
+        _log(k, Kind.Frozen, 0, address(0), bytes32(0), 0);
         emit FileFrozen(k, fileNo, msg.sender);
     }
 
@@ -207,6 +230,7 @@ contract PinnedPay {
         bytes32 k = fileKey(fileNo);
         if (!pins[k].exists) revert UnknownFile();
         pins[k].frozen = false;
+        _log(k, Kind.Unfrozen, 0, address(0), bytes32(0), 0);
         emit FileUnfrozen(k, fileNo);
     }
 
@@ -250,6 +274,7 @@ contract PinnedPay {
     ///         verified against Walrus; anything stale or forged is rejected.
     function pay(string calldata fileNo, bytes32 docHash, address payTo, uint256 amount) external {
         (bytes32 k, Pin storage p) = _admit(fileNo, docHash, payTo, amount);
+        _logAs(k, Kind.Paid, msg.sender, p.revision, p.payTo, docHash, amount);
         if (!usdc.transferFrom(msg.sender, p.payTo, amount)) revert TransferFailed();
         emit Paid(k, fileNo, msg.sender, p.payTo, amount, docHash, p.revision, bytes32(0));
         _closeIfPaid(k, fileNo, p);
@@ -264,6 +289,7 @@ contract PinnedPay {
     {
         (bytes32 k, Pin storage p) = _admit(fileNo, docHash, payTo, amount);
         bytes32 nonce = keccak256(abi.encode(block.chainid, address(this), k, docHash, payTo, auth.salt));
+        _logAs(k, Kind.Paid, auth.from, p.revision, payTo, docHash, amount);
         usdc.receiveWithAuthorization(auth.from, address(this), amount, auth.validAfter, auth.validBefore, nonce, auth.v, auth.r, auth.s);
         if (!usdc.transfer(payTo, amount)) revert TransferFailed();
         emit Paid(k, fileNo, auth.from, payTo, amount, docHash, p.revision, nonce);
@@ -290,7 +316,26 @@ contract PinnedPay {
         }
     }
 
+    /// The file's whole history, oldest first. Promotions are recorded when they happen on
+    /// chain (lazily, on the next pin, pay or promote call), at the time of that call.
+    function journal(string calldata fileNo) external view returns (Entry[] memory) {
+        return journals[fileKey(fileNo)];
+    }
+
+    function journalLength(string calldata fileNo) external view returns (uint256) {
+        return journals[fileKey(fileNo)].length;
+    }
+
     // ── internals ───────────────────────────────────────────────────────────
+
+    function _log(bytes32 k, Kind kind, uint64 revision, address payTo, bytes32 docHash, uint256 amount) internal {
+        _logAs(k, kind, msg.sender, revision, payTo, docHash, amount);
+    }
+
+    function _logAs(bytes32 k, Kind kind, address actor, uint64 revision, address payTo, bytes32 docHash, uint256 amount) internal {
+        journals[k].push(Entry(kind, uint64(block.timestamp), revision, actor, payTo, docHash, amount));
+    }
+
 
     /// Every rule a payment must pass, in one place. Accounting happens here, before any
     /// external call, so a reverting transfer unwinds it.
@@ -318,6 +363,7 @@ contract PinnedPay {
         if (!p.closed && p.amount > 0 && p.paid == p.amount) {
             p.closed = true;
             if (pendings[k].exists) delete pendings[k];
+            _log(k, Kind.Closed, p.revision, p.payTo, p.docHash, p.paid);
             emit FileClosed(k, fileNo, p.paid);
         }
     }
@@ -333,6 +379,7 @@ contract PinnedPay {
             p.amount = q.amount;
             p.pinnedAt = q.effectiveAt;
             p.exists = true;
+            _logAs(k, Kind.ChangePromoted, msg.sender, q.revision, q.payTo, q.docHash, q.amount);
             emit Pinned(k, fileNo, q.docHash, q.blobId, q.revision, q.payTo, q.amount);
             delete pendings[k];
         }

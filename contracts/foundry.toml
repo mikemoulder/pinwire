@@ -12,3 +12,23 @@ optimizer_runs = 200
 [rpc_endpoints]
 arc_testnet = "https://rpc.testnet.arc.io"
 arc_mainnet = "https://rpc.mainnet.arc.io"
+
+# 64 random sequences of 500 calls per invariant on every run (~40 s);
+# FOUNDRY_PROFILE=deep runs 1024 sequences before a deploy.
+[profile.default.invariant]
+runs = 64
+depth = 500
+
+[profile.deep]
+src = "src"
+test = "test"
+out = "out"
+libs = []
+solc_version = "0.8.28"
+evm_version = "cancun"
+optimizer = true
+optimizer_runs = 200
+
+[profile.deep.invariant]
+runs = 1024
+depth = 500

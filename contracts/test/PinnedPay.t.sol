@@ -305,6 +305,52 @@ contract PinnedPayTest {
         _payAuth(H1, escrow, AMT, bytes32("s1"), v, r, s);
     }
 
+    // ── journal ─────────────────────────────────────────────────────────────
+
+    /// The whole drill, read back from the journal in order: pin, thief queues a payee,
+    /// guardian cancels, freeze, unfreeze, signed payment, close.
+    function test_journalTellsTheWholeStory() public {
+        _pin(H1, escrow, AMT);
+        vm.prank(admin);
+        pp.pin(FILE, H2, "blob2", 1, attacker, AMT);
+        vm.prank(guardian);
+        pp.cancelPending(FILE);
+        vm.prank(guardian);
+        pp.freeze(FILE);
+        vm.prank(guardian);
+        pp.unfreeze(FILE);
+        (uint8 v, bytes32 r, bytes32 s) = _sign(H1, escrow, AMT, bytes32("s1"));
+        _payAuth(H1, escrow, AMT, bytes32("s1"), v, r, s);
+
+        PinnedPay.Entry[] memory j = pp.journal(FILE);
+        _eq(j.length, 7, "seven entries");
+        require(j[0].kind == PinnedPay.Kind.Pinned && j[0].docHash == H1 && j[0].actor == admin, "pinned");
+        require(j[1].kind == PinnedPay.Kind.ChangeQueued && j[1].payTo == attacker, "queued to attacker");
+        require(j[2].kind == PinnedPay.Kind.ChangeCancelled && j[2].actor == guardian, "guardian cancelled");
+        require(j[3].kind == PinnedPay.Kind.Frozen && j[4].kind == PinnedPay.Kind.Unfrozen, "freeze, unfreeze");
+        require(j[5].kind == PinnedPay.Kind.Paid && j[5].actor == buyer && j[5].amount == AMT && j[5].docHash == H1, "paid by buyer");
+        require(j[6].kind == PinnedPay.Kind.Closed && j[6].amount == AMT, "closed");
+    }
+
+    function test_journalRecordsPromotion() public {
+        _pin(H1, escrow, AMT);
+        vm.prank(admin);
+        pp.pin(FILE, H2, "blob2", 1, attacker, AMT);
+        vm.warp(block.timestamp + COOLDOWN);
+        pp.promote(FILE);
+        PinnedPay.Entry[] memory j = pp.journal(FILE);
+        require(j[2].kind == PinnedPay.Kind.ChangePromoted && j[2].payTo == attacker && j[2].docHash == H2, "promoted");
+    }
+
+    /// A failed payment leaves no journal line: the revert unwinds the entry with the transfer.
+    function test_revertedPaymentLeavesNoEntry() public {
+        _pin(H1, escrow, AMT);
+        (uint8 v, bytes32 r, bytes32 s) = _sign(H1, escrow, 1e6, bytes32("s1"));
+        vm.expectRevert(bytes("invalid signature"));
+        _payAuth(H1, escrow, AMT, bytes32("s1"), v, r, s);
+        _eq(pp.journalLength(FILE), 1, "only the pin");
+    }
+
     // ── fuzz ────────────────────────────────────────────────────────────────
 
     /// Any split of payments up to the amount lands at the payee; the file closes exactly
