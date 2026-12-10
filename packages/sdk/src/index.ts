@@ -63,6 +63,8 @@ export interface Check {
 export interface VerifyResult {
   ok: boolean;
   company: Company | null;
+  /** The company's identity document from Walrus (its display name and Arc links). */
+  identity: IdentityDoc | null;
   instructions: Instructions | null;
   history: RevisionView[];
   current: RevisionView | null;
@@ -171,6 +173,7 @@ export class Pinwire {
     const r: VerifyResult = {
       ok: false,
       company: null,
+      identity: null,
       instructions: null,
       history: [],
       current: null,
@@ -209,6 +212,7 @@ export class Pinwire {
       const head = ih.find((v) => v.isPublicHead) ?? ih.at(-1);
       identity = (head?.json as IdentityDoc) ?? null;
     }
+    r.identity = identity;
     const linked =
       info.morsePublication === company.morsePublication &&
       info.admin.toLowerCase() === company.admin.toLowerCase() &&
@@ -255,6 +259,12 @@ export class Pinwire {
       add("pinned", "Fingerprint pinned on Arc", "fail", "The company has not pinned these instructions on Arc.");
       return done();
     }
+    add(
+      "pinned",
+      "Fingerprint pinned on Arc",
+      "pass",
+      `PinnedPay ${short(company.payContract)}, file ${a.fileNo}, pinned ${new Date(Number(pin.active.pinnedAt) * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC.`,
+    );
     const hashOk = pin.active.docHash.toLowerCase() === current.docHash.toLowerCase();
     const revOk = Number(pin.active.revision) === current.id;
     add(
