@@ -58,11 +58,14 @@
   <thead><tr><th>Contract</th><th>Address</th></tr></thead>
   <tbody>
     <tr><td>PinwireRegistry</td><td><a href="https://explorer.testnet.arc.io/address/0xc8f327b3cc9d007f347f1a46188bd12f272b2cda"><code>0xc8f327b3cc9d007f347f1a46188bd12f272b2cda</code></a></td></tr>
-    <tr><td>PinnedPay (Brindlemoor)</td><td><a href="https://explorer.testnet.arc.io/address/0xf3d793b210be5d1971fd48487ed680d62c026818"><code>0xf3d793b210be5d1971fd48487ed680d62c026818</code></a></td></tr>
+    <tr><td>PinnedPay v2 (Brindlemoor)</td><td><a href="https://explorer.testnet.arc.io/address/0x521ebcab0aeea97f5775f5a4ccd59baf957f9f83"><code>0x521ebcab0aeea97f5775f5a4ccd59baf957f9f83</code></a></td></tr>
+    <tr><td>Admin (escrow officer)</td><td><code>0x04242aACDf9e9E793B69Cd119B711BE02692b18c</code></td></tr>
+    <tr><td>Guardian (owner, cold)</td><td><code>0x32B08798A093Ff590A2413487D68144Bc493612D</code></td></tr>
+    <tr><td>Escrow (the pinned payee)</td><td><code>0xDb2B42D181EcB780DAd9847A150f315e67827c53</code></td></tr>
     <tr><td>USDC</td><td><code>0x3600000000000000000000000000000000000000</code></td></tr>
   </tbody>
 </table></div>
-<p>Chain id 5042002. Payee-change cooldown on this deployment: 60 seconds, so the change can be shown on video.</p>
+<p>Chain id 5042002. Payee-change and admin hand-over cooldown on this deployment: 60 seconds, so both can be shown on video. The v1 PinnedPay at <code>0xf3d793b210be5d1971fd48487ed680d62c026818</code> is retired; the registry points at v2, and the identity document on Walrus names v2, its admin and its guardian.</p>
 
 <h2 id="sui-testnet-and-walrus">Sui testnet and Walrus</h2>
 <div class="tbl"><table>
@@ -81,11 +84,10 @@
 <div class="tbl"><table>
   <tbody>
     <tr><td>Company slug</td><td><code>brindlemoor</code> (Brindlemoor Title &amp; Escrow)</td></tr>
-    <tr><td>File number</td><td><code>BT-2026-1182</code></td></tr>
-    <tr><td>Amount</td><td>7.00 USDC</td></tr>
+    <tr><td>Open file</td><td><code>BT-2026-1183</code>, 7.00 USDC, <a href="/verify/?company=brindlemoor&amp;file=BT-2026-1183">follow it in Verify</a></td></tr>
+    <tr><td>Closed file</td><td><code>BT-2026-1182</code>, paid in full with signed payments, receipts on Walrus matching each Arc payment line. <a href="/verify/?company=brindlemoor&amp;file=BT-2026-1182">See it in Verify</a>.</td></tr>
   </tbody>
 </table></div>
-<p>Follow it in <a href="/verify/">Pinwire Verify</a> to see the 13 checks against live chain state.</p>
 
 <h2 id="mainnet">Mainnet</h2>
 <p>Not deployed yet. The SDK and contracts take the network as configuration (<code>arc-mainnet</code>, Sui <code>mainnet</code>); the deploy and seed scripts run against it with <code>ARC_NETWORK</code> and <code>SUI_NETWORK</code> changed.</p>

@@ -15,7 +15,7 @@
   <li><b>The title company publishes</b>A closing officer writes the payment instructions (file number, amount, payee, PinnedPay contract) as canonical JSON. Pinwire stores the bytes on Walrus through the company's Morse publication, signed by the officer's PublisherCap.</li>
   <li><b>The company pins the fingerprint on Arc</b>The sha256 of those exact bytes goes into the company's PinnedPay contract with the payee and amount. A new payee waits behind a cooldown that everyone can see.</li>
   <li><b>The buyer follows the file</b>At signing, the buyer follows the company and file number in Pinwire Verify. From then on the company's identity comes from the Arc registry, never from an email.</li>
-  <li><b>Every email is checked</b>The buyer pastes any payment email. Verify fetches the document from Walrus, re-hashes it, compares it with Arc, and checks the email against it: 13 checks in about 1.5 seconds.</li>
+  <li><b>Every email is checked</b>The buyer pastes any payment email. Verify fetches the document from Walrus, re-hashes it, compares it with Arc, and checks the email against it, and matches the whole history of both chains: up to 17 checks in about 2 seconds. Payment is one signature that only works for the document and payee just checked.</li>
   <li><b>Payment goes through the pin</b>The buyer pays PinnedPay, quoting the fingerprint they verified. The contract refuses any other hash and sends USDC only to the pinned payee. Settlement on Arc testnet measured 0.93 to 1.23 seconds.</li>
 </ol>
 

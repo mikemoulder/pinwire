@@ -59,7 +59,8 @@
   <tbody>
     <tr><td>Sui OwnerCap</td><td>Title company</td><td>The Morse publication: issues and revokes PublisherCaps.</td></tr>
     <tr><td>Sui PublisherCap</td><td>Each closing officer</td><td>Publishes revisions to Walrus. Cannot touch Arc.</td></tr>
-    <tr><td>Arc admin</td><td>Company approver</td><td>Pins fingerprints on its PinnedPay. Cannot publish to Walrus.</td></tr>
+    <tr><td>Arc admin</td><td>Company approver</td><td>Pins fingerprints on its PinnedPay. A new payee or a new admin waits out the cooldown in public. Cannot publish to Walrus or lift a freeze.</td></tr>
+    <tr><td>Arc guardian</td><td>Owner, kept cold</td><td>Freezes a file, cancels a queued payee change, vetoes an admin hand-over, lifts a freeze. Cannot pin or move money.</td></tr>
     <tr><td>Registry operator</td><td>Pinwire</td><td>Sets the verified flag. Cannot pin, publish or move funds.</td></tr>
   </tbody>
 </table></div>
@@ -69,8 +70,12 @@
   <li><b>Money follows the pin.</b> PinnedPay has no payee parameter. It pays the pinned address or nothing.</li>
   <li><b>The pin follows the document.</b> <code>pay</code> requires the sha256 the buyer verified against Walrus. A different document has a different hash and reverts <code>HashMismatch</code>.</li>
   <li><b>A new payee is public before it is real.</b> Changes queue for the cooldown, show as pending in every follower's Verify, and block payment until they apply.</li>
-  <li><b>The company comes from Arc, not the email.</b> Followed slugs resolve in the registry; the identity document on Walrus must point back at the same contracts.</li>
+  <li><b>The company comes from Arc, not the email.</b> Followed slugs resolve in the registry; the identity document on Walrus must point back at the same contracts and keys.</li>
+  <li><b>A payment signature is only good for what was verified.</b> The buyer's EIP-3009 nonce commits to the file, the fingerprint and the payee. If the pin moves before it lands, USDC rejects it.</li>
+  <li><b>Both chains keep the same history.</b> Every Arc action is in the file's on-chain journal; every Walrus revision must map to it, and every receipt on Walrus must match a payment line. Verify shows any revision Arc refused to back.</li>
+  <li><b>Paid is final.</b> A file paid in full closes and can never be re-pinned.</li>
 </ol>
+<p>The first, third and fifth are also contract invariants, fuzzed over random sequences of every action (see <a href="contracts.html#invariants">Contracts</a>).</p>
 
 <h2 id="attacks">Attacks</h2>
 <h3>Forged email</h3>
@@ -78,7 +83,15 @@
 <h3>Stolen staff key</h3>
 <p>The attacker publishes a new revision naming their wallet. Walrus now has it, but Arc still pins the old hash and payee. Verify fails <code>fingerprint</code> and <code>payee</code>. After the owner revokes the cap, <code>author</code> fails too. The owner republishes the real document and everything returns to green.</p>
 <h3>Stolen Arc admin key</h3>
-<p>The attacker pins a new payee. It does not apply: it queues behind the cooldown, Verify fails <code>pending</code>, and PinnedPay reverts <code>PayeeChangePending</code>. The company cancels it. The attacker also cannot produce a matching Walrus document without a staff key, so <code>fingerprint</code> fails as well.</p>
+<p>The attacker pins a new payee. It does not apply: it queues behind the cooldown, Verify fails <code>pending</code>, and PinnedPay reverts <code>PayeeChangePending</code>. The owner's guardian key cancels it and freezes the file; the thief cannot lift the freeze, because only the guardian can. The attacker also cannot produce a matching Walrus document without a staff key, so <code>fingerprint</code> fails as well.</p>
+<p>Next the attacker tries to take the contract itself with <code>proposeAdmin</code>. The hand-over waits out the cooldown, every buyer's Verify fails <code>control</code> meanwhile, and the guardian vetoes it with <code>cancelAdminTransfer</code>.</p>
+<h3>Stolen guardian key</h3>
+<p>The attacker can freeze files and cancel changes: a delay, never a redirect. The guardian has no path to <code>pin</code> or move USDC.</p>
+<h3>Replayed or stale payment signature</h3>
+<p>A signature cannot be replayed (USDC marks its nonce used), cannot be used for another amount, and dies if the instructions change before it is submitted: PinnedPay recomputes the nonce from the pin it holds, and USDC's signature check fails.</p>
+<h3>Forged receipt</h3>
+<p>Someone with a publisher key writes a receipt claiming a payment that did not happen. Verify fails <code>receipts</code>, because the receipt does not match the payment line it names in the Arc journal.</p>
+<p>Every attack above runs live in <code>npm run e2e</code> (results in the repository's <code>docs/e2e.md</code>), with the exact failing checks asserted after each step.</p>
 <h3>Lookalike company or link</h3>
 <p>A scam email links to a cloned site or a slug like "brindlemoor-escrow". The buyer already follows the real slug, which resolves to one registry entry. An unverified or unknown slug fails <code>company</code> or <code>verified</code>. This is also why Verify lives on Pinwire's domain, not the title company's: a cloned company site cannot clone the registry.</p>
 

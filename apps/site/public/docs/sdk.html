@@ -74,7 +74,7 @@
   amountDue: <span class="s">"7.00"</span>,           <span class="c">// decimal USDC string</span>
   currency: <span class="s">"USDC"</span>,
   chain: <span class="s">"arc-testnet"</span>,
-  payContract: <span class="s">"0xf3d7…6818"</span>,   <span class="c">// the company's PinnedPay</span>
+  payContract: <span class="s">"0x521e…9f83"</span>,   <span class="c">// the company's PinnedPay</span>
   payTo: <span class="s">"0xDb2B…7c53"</span>,         <span class="c">// final recipient, enforced on Arc</span>
   validUntil?: <span class="s">"2026-12-31"</span>, note?: string,
   issuedAt: <span class="s">"2026-12-10T09:00:00Z"</span>
@@ -102,52 +102,76 @@
 <div class="note">In production the two keys belong to different people: the officer signs on Sui, and a separate approver holds the Arc admin key. The demo console runs both on one machine.</div>
 <h3>publishIdentity, publishReceipt, publishUnpinned</h3>
 <ul>
-  <li><code>publishIdentity(session, { publicationId, publisherCapId, identity })</code> writes the identity document (<code>pinwire/identity@1</code>) naming the registry, PinnedPay and Arc admin. Verify checks that it agrees with the registry.</li>
-  <li><code>publishReceipt(session, { ..., fileNo, receipt })</code> writes a receipt to the <code>receipts</code> collection.</li>
+  <li><code>publishIdentity(session, { publicationId, publisherCapId, identity })</code> writes the identity document (<code>pinwire/identity@1</code>) naming the registry, PinnedPay, the Arc admin and the guardian. Verify checks that it agrees with Arc.</li>
+  <li><code>publishReceipt(session, { publicationId, publisherCapId, receipt })</code> writes a <code>pinwire/receipt@1</code> document to the <code>receipts</code> collection. Use <code>issueReceipts</code> rather than calling it by hand.</li>
   <li><code>publishUnpinned(session, ...)</code> publishes to Walrus without pinning on Arc. It exists to demonstrate what a stolen staff key alone can do, and verify catches it.</li>
 </ul>
-<p>Lower-level functions are exported too: <code>createCompanyPublication</code>, <code>issueStaffCap</code>, <code>revokeStaffCap</code>, <code>publishDocument</code>, <code>findEntry</code>, <code>readHistory</code>, <code>pinOnArc</code>, <code>getPin</code>, <code>getCompany</code>, <code>usdcBalance</code>.</p>
+<h3>issueReceipts(session, { company, publicationId, publisherCapId, onReceipt? })</h3>
+<p>One pass of the receipts watcher. For every file in the company's publication it reads the Arc journal and the receipts on Walrus, finds payments with no matching receipt, locates each payment's transaction and publishes a receipt. Idempotent. <code>npm run receipts -- --watch</code> runs it in a loop on the office machine.</p>
+<p>The journal stores no transaction hash, so <code>locatePayment()</code> estimates the block from the payment's timestamp and Arc's measured block rate (<code>blockRate()</code>), then searches log windows nearest first, each under Arc's 10,000-block <code>getLogs</code> cap, and matches payer, payee, amount, document and block time. Receipts carry the transaction hash and log index, so two identical payments stay distinct.</p>
+<h3>Guardian and admin controls</h3>
+<p><code>controlOnArc(ctx, wallet, payContract, action, fileNo?)</code> runs <code>freeze</code>, <code>unfreeze</code>, <code>cancelPending</code>, <code>promote</code>, <code>cancelAdminTransfer</code> or <code>acceptAdmin</code>, simulating first so a refusal comes back as a named error. <code>proposeAdminOnArc</code> queues a hand-over.</p>
+<p>Lower-level functions are exported too: <code>createCompanyPublication</code>, <code>issueStaffCap</code>, <code>revokeStaffCap</code>, <code>publishDocument</code>, <code>findEntry</code>, <code>listEntryNames</code>, <code>readHistory</code>, <code>pinOnArc</code>, <code>getPin</code>, <code>getJournal</code>, <code>payContractInfo</code>, <code>getCompany</code>, <code>usdcBalance</code>.</p>
 
 <h2 id="verifying-buyer">Verifying (buyer)</h2>
 <h3>follow(slug)</h3>
 <p>Resolves a company from the Arc registry and throws if the slug is not registered. Call it at contract signing, from a slug the buyer was handed in person or by QR code, never from an email.</p>
+
 <h3>verify({ company, fileNo, pastedEmail?, now? })</h3>
-<p>Runs every check and returns a <code>VerifyResult</code>. <code>ok</code> is true only if no check failed; warnings do not block.</p>
+<p>Two steps. <code>snapshot()</code> does every network read: the registry entry first, then the Arc reads (contract roles, pin, journal) and the Walrus reads (identity, every instruction revision, every receipt) side by side, with blobs fetched in parallel. <code>evaluate(snapshot)</code> turns that into checks with no I/O and no clock but <code>snapshot.now</code>, so the same snapshot always gives the same verdict. <code>ok</code> is true only if no check failed; warnings do not block.</p>
 <pre data-title="VerifyResult"><code>{
   ok: boolean,
-  company, instructions, history, current, pin, email,
+  company, identity, contract, instructions, history, current, pin, email,
+  journal: JournalEntry[],                 <span class="c">// every Arc action on the file</span>
+  audit: { revisions, orphanPins, receipts, unreceipted, timeline },
   checks: { id, label, status: <span class="s">"pass"</span> | <span class="s">"fail"</span> | <span class="s">"warn"</span>, detail }[],
-  payable: { payContract, fileNo, docHash, amount } | null,
-  links: { publication?, blob?, payContract? }
+  payable: { payContract, fileNo, docHash, payTo, amount } | null,
+  timings: { arcMs, walrusMs, totalMs }
 }</code></pre>
 
-<h3>The 13 checks</h3>
+<h3>The checks</h3>
+<p>A clean, unpaid file reports 13; payments add <code>receipts</code>, and a pasted email adds up to three more.</p>
 <div class="tbl"><table>
-  <thead><tr><th>id</th><th>Label</th><th>Fails when</th></tr></thead>
+  <thead><tr><th>id</th><th>Label</th><th>Fails (or warns) when</th></tr></thead>
   <tbody>
     <tr><td><code>company</code></td><td>Company is registered</td><td>The slug is not in the Arc registry.</td></tr>
     <tr><td><code>verified</code></td><td>Company identity verified</td><td>The registry operator has not set the verified flag, or it was cleared by an update.</td></tr>
-    <tr><td><code>link</code></td><td>Arc and Walrus identities match</td><td>The identity document on Walrus does not name the same registry, PinnedPay and admin as Arc.</td></tr>
+    <tr><td><code>link</code></td><td>Arc and Walrus identities match</td><td>The identity document on Walrus and the contract on Arc disagree on the publication, the contract, the admin or the guardian.</td></tr>
+    <tr><td><code>control</code></td><td>Two keys guard the payee</td><td>An admin hand-over is queued (a takeover in progress). Warns when the contract has no guardian.</td></tr>
     <tr><td><code>found</code></td><td>Instructions published</td><td>No entry for the file number in the company's <code>closings</code> collection.</td></tr>
     <tr><td><code>author</code></td><td>Published by an authorised staff key</td><td>The current revision's PublisherCap has been revoked.</td></tr>
-    <tr><td><code>pinned</code></td><td>Fingerprint pinned on Arc</td><td>PinnedPay has no pin for the file.</td></tr>
-    <tr><td><code>fingerprint</code></td><td>Walrus document matches Arc fingerprint</td><td>sha256 of the downloaded bytes differs from the pinned hash.</td></tr>
+    <tr><td><code>pinned</code></td><td>Fingerprint pinned on Arc</td><td>PinnedPay has no pin for the file. Its detail also says how much is outstanding, or that the file is closed.</td></tr>
+    <tr><td><code>fingerprint</code></td><td>Walrus document matches Arc fingerprint</td><td>sha256 of the downloaded bytes, or the revision, differs from the pin.</td></tr>
     <tr><td><code>payee</code></td><td>Payee is consistent</td><td>The document's <code>payTo</code> differs from the payee PinnedPay will pay.</td></tr>
     <tr><td><code>pending</code></td><td>No payee change in progress</td><td>A new payee is queued behind the cooldown.</td></tr>
+    <tr><td><code>frozen</code></td><td>File is open for payment</td><td>The guardian (or admin) froze the file.</td></tr>
     <tr><td><code>expiry</code></td><td>Instructions are current</td><td><code>validUntil</code> is in the past.</td></tr>
-    <tr><td><code>email-address</code></td><td>Email matches pinned instructions</td><td>The pasted email names an address that is not the pinned payee.</td></tr>
+    <tr><td><code>history</code></td><td>History agrees on both chains</td><td>Arc pinned a document that is not on Walrus. Warns when Walrus holds revisions Arc never pinned, which is what a stolen staff key leaves behind.</td></tr>
+    <tr><td><code>receipts</code></td><td>Receipts match Arc payments</td><td>A receipt on Walrus does not match the payment line it names on Arc. Warns while a payment waits for its receipt.</td></tr>
+    <tr><td><code>email-address</code></td><td>Email matches pinned instructions</td><td>The pasted email names an address that is not the pinned payee, or asks for a bank transfer.</td></tr>
     <tr><td><code>email-file</code></td><td>Email refers to your closing</td><td>Warning: the email mentions a different file number.</td></tr>
     <tr><td><code>email-tone</code></td><td>No pressure tactics</td><td>Warning: phrases like "updated wire instructions", "new wallet" or "do not call".</td></tr>
   </tbody>
 </table></div>
 
-<h3>pay(result, wallet, amount?)</h3>
-<p>Refuses unless <code>result.ok</code>. Approves USDC for PinnedPay if needed, simulates <code>pay(fileNo, docHash, amount)</code> so a mismatch surfaces as a readable revert instead of a spent transaction, then sends it. The contract checks the hash again on chain.</p>
-<pre data-title="pay.ts"><code><span class="k">const</span> v = <span class="k">await</span> pinwire.verify({ company: <span class="s">"brindlemoor"</span>, fileNo: <span class="s">"BT-2026-1182"</span>, pastedEmail });
+<h3>reconcile(closings, journal, receipts?, payContract?)</h3>
+<p>The cross-chain audit behind <code>history</code> and <code>receipts</code>, exported on its own. It gives every Walrus revision a status by matching (revision, fingerprint) against the journal: <code>active</code>, <code>superseded</code>, <code>queued</code>, <code>cancelled</code>, <code>other-contract</code> (written for a retired PinnedPay) or <code>never-pinned</code>. It lists Arc pins with no document on Walrus, checks each receipt field by field against the journal line it names, and merges both chains into one timeline.</p>
+
+<h3>signPayment(result, wallet, amount?) and submitPayment(relayer, signed)</h3>
+<p>The recommended way to pay. The buyer signs one EIP-712 <code>ReceiveWithAuthorization</code> for USDC whose nonce commits to the chain, the contract, the file, the fingerprint and the payee that <code>verify</code> just saw. Nothing moves until someone submits it: the buyer's own wallet, or the title company as a relayer, so the buyer needs no transaction of their own. If the pin moves in between, USDC rejects the signature.</p>
+<pre data-title="pay.ts"><code><span class="k">const</span> v = <span class="k">await</span> pinwire.verify({ company: <span class="s">"brindlemoor"</span>, fileNo: <span class="s">"BT-2026-1183"</span>, pastedEmail });
 <span class="k">if</span> (!v.ok) <span class="k">throw new</span> Error(v.checks.filter((c) =&gt; c.status === <span class="s">"fail"</span>).map((c) =&gt; c.detail).join(<span class="s">"\n"</span>));
-<span class="k">const</span> receipt = <span class="k">await</span> pinwire.pay(v, buyerWallet);</code></pre>
-<h3>receipts(company, fileNo)</h3>
-<p>Reads the revision history of the file's entry in the <code>receipts</code> collection.</p>
+<span class="k">const</span> signed = <span class="k">await</span> pinwire.signPayment(v, buyerWallet);          <span class="c">// one signature, no gas</span>
+<span class="k">const</span> { hash, settledMs } = <span class="k">await</span> pinwire.submitPayment(relayer, signed);</code></pre>
+<h3>pay(result, wallet, amount?)</h3>
+<p>The two-transaction path for wallets that cannot sign typed data: approves USDC for PinnedPay if needed, simulates <code>pay(fileNo, docHash, payTo, amount)</code> so a mismatch surfaces as a named revert, then sends it.</p>
+<h3>getJournal(ctx, payContract, fileNo)</h3>
+<p>The file's history from Arc in one call: each line has its kind, time, revision, actor, payee, fingerprint and amount.</p>
+
+<h2 id="tests">Tests</h2>
+<pre data-title="terminal"><code>npm run test:sdk   <span class="c"># 22 tests, about 2 s, no network</span>
+npm run e2e        <span class="c"># the full attack matrix live on Arc and Walrus testnet</span></code></pre>
+<p>The unit tests build a valid snapshot, tamper with one input at a time (a forged revision, a revoked author, a queued payee, a takeover, a frozen file, an orphan pin, a forged receipt, a scam email) and assert the exact checks that fail. One test recovers the payment signature and shows it only verifies for the payee it was made for.</p>
 
 <h2 id="networks">Networks</h2>
 <div class="tbl"><table>
@@ -164,7 +188,7 @@
     </nav>
   </article>
   <aside class="docs__toc" aria-label="On this page">
-    <p>On this page</p><a href="#install-and-configure">Install and configure</a><a href="#the-instructions-document">The instructions document</a><a href="#publishing-title-company">Publishing (title company)</a><a href="#verifying-buyer">Verifying (buyer)</a><a href="#networks">Networks</a>
+    <p>On this page</p><a href="#install-and-configure">Install and configure</a><a href="#the-instructions-document">The instructions document</a><a href="#publishing-title-company">Publishing (title company)</a><a href="#verifying-buyer">Verifying (buyer)</a><a href="#tests">Tests</a><a href="#networks">Networks</a>
   </aside>
 </main>
 <footer class="footer">

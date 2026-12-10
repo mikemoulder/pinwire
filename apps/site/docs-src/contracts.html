@@ -15,54 +15,94 @@
 <p>Events: <code>CompanyRegistered</code>, <code>CompanyUpdated</code>, <code>CompanyVerified</code>, <code>OperatorTransferred</code>.</p>
 
 <h2>PinnedPay</h2>
-<p>One contract per company, deployed with the USDC address, the company's admin key, the payee-change cooldown and its Morse publication id. Files are keyed by <code>keccak256(fileNo)</code>.</p>
+<p>One contract per company, deployed with the USDC address, the admin key, the guardian key, the payee-change cooldown and its Morse publication id. Files are keyed by <code>keccak256(fileNo)</code>. The admin and guardian must be different keys.</p>
+
+<h3>Three keys, three powers</h3>
+<div class="tbl"><table>
+  <thead><tr><th>Key</th><th>Can</th><th>Cannot</th></tr></thead>
+  <tbody>
+    <tr><td>Staff (Sui PublisherCap)</td><td>Publish instruction revisions to Walrus.</td><td>Touch Arc. A revision it writes is never pinned, so no payment follows it.</td></tr>
+    <tr><td>Admin (Arc)</td><td>Pin instructions. Queue a new payee, which waits out the cooldown in public. Propose a new admin, which waits too.</td><td>Make a new payee or a new admin take effect early. Lift a freeze.</td></tr>
+    <tr><td>Guardian (Arc, the owner's cold key)</td><td>Freeze a file, cancel a queued payee change, veto an admin hand-over, lift a freeze.</td><td>Pin anything or move money anywhere. A stolen guardian key can delay a closing, never redirect it.</td></tr>
+  </tbody>
+</table></div>
+
+<h3>Functions</h3>
 <div class="tbl"><table>
   <thead><tr><th>Function</th><th>Who</th><th>What it does</th></tr></thead>
   <tbody>
-    <tr><td><code>pin(fileNo, docHash, blobId, revision, payTo, amount)</code></td><td>admin</td><td>First pin, or same payee: applies immediately and cancels any queued payee change. New payee: queued until <code>now + cooldown</code>.</td></tr>
-    <tr><td><code>cancelPending(fileNo)</code></td><td>admin</td><td>Drops a queued payee change.</td></tr>
+    <tr><td><code>pin(fileNo, docHash, blobId, revision, payTo, amount)</code></td><td>admin</td><td>First pin, or same payee: applies at once and drops any queued change. New payee: queued until <code>now + cooldown</code>. Reverts on a closed file, or if <code>amount</code> is below what was already paid.</td></tr>
+    <tr><td><code>pay(fileNo, docHash, payTo, amount)</code></td><td>anyone</td><td>Pulls USDC from the caller (with an approval) to the pinned payee. The caller quotes the fingerprint and the payee it verified.</td></tr>
+    <tr><td><code>payWithAuthorization(fileNo, docHash, payTo, amount, auth)</code></td><td>anyone</td><td>Pays with one EIP-3009 signature from the buyer, submitted by anyone (the buyer, or the title company as a relayer). See below.</td></tr>
+    <tr><td><code>paymentNonce(fileNo, docHash, payTo, salt)</code></td><td>view</td><td>The nonce a buyer signs: <code>keccak256(chainid, this, fileKey, docHash, payTo, salt)</code>.</td></tr>
+    <tr><td><code>cancelPending(fileNo)</code></td><td>admin or guardian</td><td>Drops a queued payee change.</td></tr>
+    <tr><td><code>freeze(fileNo)</code></td><td>admin or guardian</td><td>Stops all payments on the file.</td></tr>
+    <tr><td><code>unfreeze(fileNo)</code></td><td>guardian</td><td>Lifts a freeze. The admin key cannot, so a thief holding it cannot undo the owner's freeze.</td></tr>
+    <tr><td><code>proposeAdmin(to)</code>, <code>acceptAdmin()</code></td><td>admin, then the new admin</td><td>Hands the contract over after the cooldown.</td></tr>
+    <tr><td><code>cancelAdminTransfer()</code></td><td>admin or guardian</td><td>Vetoes a queued hand-over.</td></tr>
+    <tr><td><code>setGuardian(to)</code></td><td>guardian</td><td>Rotates the guardian. Only the guardian can, so a stolen admin key cannot remove it.</td></tr>
     <tr><td><code>promote(fileNo)</code></td><td>anyone</td><td>Applies a matured payee change. Also happens lazily inside <code>pin</code> and <code>pay</code>.</td></tr>
-    <tr><td><code>pay(fileNo, docHash, amount)</code></td><td>anyone</td><td>Pulls USDC from the caller to the pinned payee, if the quoted hash matches and nothing is pending.</td></tr>
-    <tr><td><code>getPin(fileNo)</code></td><td>view</td><td>The active pin (hash, blob, revision, payee, amount, paid) and any pending change with its <code>effectiveAt</code>.</td></tr>
-    <tr><td><code>transferAdmin(to)</code></td><td>admin</td><td>Hands over the admin key.</td></tr>
+    <tr><td><code>getPin(fileNo)</code></td><td>view</td><td>The active pin (hash, blob, revision, payee, amount, paid, frozen, closed) and any queued change with its <code>effectiveAt</code>.</td></tr>
+    <tr><td><code>journal(fileNo)</code></td><td>view</td><td>The file's whole history, oldest first. See below.</td></tr>
   </tbody>
 </table></div>
 
-<h3>What pay enforces</h3>
-<pre data-title="PinnedPay.sol"><code><span class="k">function</span> pay(string calldata fileNo, bytes32 docHash, uint256 amount) external {
-    <span class="k">if</span> (amount == 0) <span class="k">revert</span> ZeroAmount();
-    bytes32 k = fileKey(fileNo);
-    _promote(k, fileNo);
-    Pin storage p = pins[k];
-    <span class="k">if</span> (!p.exists) <span class="k">revert</span> UnknownFile();
-    Pending storage q = pendings[k];
-    <span class="k">if</span> (q.exists) <span class="k">revert</span> PayeeChangePending(q.effectiveAt);
-    <span class="k">if</span> (p.docHash != docHash) <span class="k">revert</span> HashMismatch(p.docHash, docHash);
-    uint256 remaining = p.amount - p.paid;
-    <span class="k">if</span> (amount &gt; remaining) <span class="k">revert</span> Overpayment(remaining);
-    p.paid += amount;
-    <span class="k">if</span> (!usdc.transferFrom(msg.sender, p.payTo, amount)) <span class="k">revert</span> TransferFailed();
-    <span class="k">emit</span> Paid(k, fileNo, msg.sender, p.payTo, amount, docHash, p.revision);
+<h3>One signature, bound to what the buyer verified</h3>
+<p>Circle's USDC on Arc implements EIP-3009. The buyer signs a <code>ReceiveWithAuthorization</code> whose recipient is the PinnedPay contract and whose nonce is <code>paymentNonce(fileNo, docHash, payTo, salt)</code>. PinnedPay recomputes that nonce from the pin it holds at execution time and passes it to USDC, which checks the signature. If the pin moved after the buyer verified (a new revision, or a new payee), the nonce differs and USDC itself rejects the signature. The same signature cannot be replayed, used for another amount, or pointed at another payee.</p>
+<pre data-title="PinnedPay.sol"><code><span class="k">function</span> payWithAuthorization(string calldata fileNo, bytes32 docHash, address payTo, uint256 amount, Authorization calldata auth) external {
+    (bytes32 k, Pin storage p) = _admit(fileNo, docHash, payTo, amount);
+    bytes32 nonce = keccak256(abi.encode(block.chainid, address(<span class="k">this</span>), k, docHash, payTo, auth.salt));
+    _logAs(k, Kind.Paid, auth.from, p.revision, payTo, docHash, amount);
+    usdc.receiveWithAuthorization(auth.from, address(<span class="k">this</span>), amount, auth.validAfter, auth.validBefore, nonce, auth.v, auth.r, auth.s);
+    <span class="k">if</span> (!usdc.transfer(payTo, amount)) <span class="k">revert</span> TransferFailed();
+    <span class="k">emit</span> Paid(k, fileNo, auth.from, payTo, amount, docHash, p.revision, nonce);
+    _closeIfPaid(k, fileNo, p);
 }</code></pre>
-<p>The payee is never a parameter. A buyer cannot be talked into paying a different address through PinnedPay, because the contract does not accept one.</p>
+<p><code>_admit</code> holds every rule a payment must pass, for both paths: the file exists, is not closed or frozen, has no queued payee change, the quoted hash and payee match the pin, and the amount fits what is still owed. Accounting happens before any external call. <code>receiveWithAuthorization</code> requires the caller to be the recipient, so nobody can push a buyer's signature straight to USDC and strand the funds in the contract.</p>
+
+<h3>The journal</h3>
+<p>Every pin, queued, cancelled and promoted payee change, freeze, unfreeze, payment and close is appended to an on-chain journal per file. Arc's RPC refuses log queries spanning 10,000 blocks or more (about 83 minutes at 0.5 s blocks), so rebuilding a week of history from event logs would take about 120 calls from a buyer's browser. <code>journal(fileNo)</code> returns it in one. A reverted payment leaves no line. Pinwire Verify matches each line against the Walrus revisions and receipts.</p>
+
+<h3>Closing</h3>
+<p>When a file is paid in full it closes: it can never be re-pinned or paid again, and any queued change is dropped.</p>
 
 <h3>Events and errors</h3>
-<p>Events: <code>Pinned</code>, <code>PayeeChangeQueued</code>, <code>PayeeChangeCancelled</code>, <code>Paid</code>, <code>AdminTransferred</code>.</p>
-<p>Errors: <code>NotAdmin</code>, <code>UnknownFile</code>, <code>HashMismatch(expected, given)</code>, <code>PayeeChangePending(effectiveAt)</code>, <code>Overpayment(remaining)</code>, <code>ZeroAmount</code>, <code>ZeroAddress</code>, <code>TransferFailed</code>.</p>
+<p>Events: <code>Pinned</code>, <code>PayeeChangeQueued</code>, <code>PayeeChangeCancelled</code>, <code>Paid</code> (with the authorization nonce), <code>FileClosed</code>, <code>FileFrozen</code>, <code>FileUnfrozen</code>, <code>AdminTransferQueued</code>, <code>AdminTransferCancelled</code>, <code>AdminTransferred</code>, <code>GuardianChanged</code>.</p>
+<p>Errors: <code>NotAdmin</code>, <code>NotGuardian</code>, <code>NotAuthorized</code>, <code>UnknownFile</code>, <code>NothingPending</code>, <code>HashMismatch(expected, given)</code>, <code>PayeeMismatch(expected, given)</code>, <code>PayeeChangePending(effectiveAt)</code>, <code>FileIsFrozen</code>, <code>FileIsClosed</code>, <code>AmountBelowPaid(paid)</code>, <code>Overpayment(remaining)</code>, <code>ZeroAmount</code>, <code>ZeroAddress</code>, <code>SameKey</code>, <code>TooEarly(effectiveAt)</code>, <code>TransferFailed</code>.</p>
 
 <h2>Tests</h2>
-<pre data-title="terminal"><code>npm run test:contracts</code></pre>
+<pre data-title="terminal"><code>npm run test:contracts                       <span class="c"># 30 unit and fuzz tests, 6 invariants (64 x 500 calls)</span>
+FOUNDRY_PROFILE=deep npm run test:contracts  <span class="c"># invariants at 1024 x 500 calls</span></code></pre>
+<p>The tests need no forge-std. The USDC mock implements EIP-3009 with a real EIP-712 digest, <code>ecrecover</code> and single-use nonces, so the signature tests sign with <code>vm.sign</code> and fail for real.</p>
 <div class="tbl"><table>
   <thead><tr><th>Test</th><th>Proves</th></tr></thead>
   <tbody>
-    <tr><td><code>test_pinAndPay</code></td><td>A pinned file is paid to the pinned payee.</td></tr>
-    <tr><td><code>test_onlyAdminCanPin</code></td><td>Any other key reverts <code>NotAdmin</code>.</td></tr>
-    <tr><td><code>test_wrongHashRejected</code></td><td>A stale or forged fingerprint reverts <code>HashMismatch</code>.</td></tr>
-    <tr><td><code>test_unknownFileRejected</code></td><td>Paying an unpinned file reverts.</td></tr>
-    <tr><td><code>test_overpaymentRejected</code></td><td>Payments stop at the pinned amount.</td></tr>
-    <tr><td><code>test_samePayeeRepinIsImmediate</code></td><td>Correcting the amount or date needs no cooldown.</td></tr>
-    <tr><td><code>test_payeeChangeWaitsForCooldown</code></td><td>A new payee blocks payment until the cooldown passes, then applies.</td></tr>
-    <tr><td><code>test_cancelPending</code></td><td>The admin can drop a queued change.</td></tr>
-    <tr><td><code>test_registry</code></td><td>Registration, slug uniqueness, the verified flag and its reset on update.</td></tr>
+    <tr><td><code>test_payWithAuthorization</code></td><td>A buyer's signature relayed by someone else pays the pinned payee; the contract keeps nothing.</td></tr>
+    <tr><td><code>test_signatureDiesWhenThePinMoves</code></td><td>A signature made before a re-pin fails, with the old hash (<code>HashMismatch</code>) and with the new one (USDC: invalid signature).</td></tr>
+    <tr><td><code>test_signatureBindsThePayee</code></td><td>After a payee change matures, the buyer's signature cannot pay the new payee.</td></tr>
+    <tr><td><code>test_signatureCannotBeReplayed</code>, <code>test_signatureForAnotherAmountFails</code></td><td>Single use, exact amount.</td></tr>
+    <tr><td><code>test_guardianCancelsStolenKeyPayeeChange</code></td><td>The owner's key kills a payee change queued with a stolen admin key.</td></tr>
+    <tr><td><code>test_freezeBlocksPaymentUntilGuardianLifts</code></td><td>Frozen files refuse payment; the admin key cannot unfreeze.</td></tr>
+    <tr><td><code>test_guardianCannotPinOrRedirect</code></td><td>The guardian has no path to move money.</td></tr>
+    <tr><td><code>test_adminHandOverWaitsAndGuardianCanVeto</code></td><td>A stolen admin key cannot take the contract early, and the guardian can stop it.</td></tr>
+    <tr><td><code>test_paidInFullClosesTheFile</code>, <code>test_amountCannotDropBelowPaid</code></td><td>Paid files never change; the amount never drops under what was paid.</td></tr>
+    <tr><td><code>test_journalTellsTheWholeStory</code>, <code>test_journalRecordsPromotion</code>, <code>test_revertedPaymentLeavesNoEntry</code></td><td>The journal records each action in order, and nothing for a failed payment.</td></tr>
+    <tr><td><code>testFuzz_partialPaymentsNeverExceedAmount</code>, <code>testFuzz_anyOtherHashIsRejected</code>, <code>testFuzz_cooldownHolds</code></td><td>Any split of payments, any wrong hash, any wait shorter than the cooldown.</td></tr>
+    <tr><td>Plus the v1 cases</td><td>Pin and pay, wrong hash, wrong payee, unknown file, overpayment, same-payee re-pin, cooldown, cancel, registry.</td></tr>
   </tbody>
 </table></div>
+
+<h3>Invariants</h3>
+<p>A handler drives random sequences of pins, payee changes, payments, freezes, cancels and clock jumps. After every call:</p>
+<div class="tbl"><table>
+  <thead><tr><th>Invariant</th><th>Holds that</th></tr></thead>
+  <tbody>
+    <tr><td><code>invariant_conservation</code></td><td>What left the buyer is exactly what the payees received.</td></tr>
+    <tr><td><code>invariant_contractHoldsNothing</code></td><td>PinnedPay never keeps USDC.</td></tr>
+    <tr><td><code>invariant_paidNeverExceedsAmount</code></td><td>Paid never exceeds the pinned amount; a file closes exactly when paid in full.</td></tr>
+    <tr><td><code>invariant_noEarlyPayeeSwitch</code></td><td>No payee change ever took effect before its cooldown.</td></tr>
+    <tr><td><code>invariant_noPaymentWhileFrozenOrPending</code></td><td>No payment landed on a frozen file or during a queued change.</td></tr>
+    <tr><td><code>invariant_journalMatchesMoney</code></td><td>The journal's payment lines add up to exactly the USDC that moved, in time order.</td></tr>
+  </tbody>
+</table></div>
+<p>The suite was checked against a planted bug: removing the queued-change check from <code>_admit</code> makes two invariants fail within the first runs.</p>

@@ -186,9 +186,9 @@
     <div class="wrap">
       <div class="grid">
         <h2 id="verify-h" class="span-5">Pinwire Verify checks every payment email</h2>
-        <p class="span-6 start-7">The buyer follows the file at signing. Each email they get later is compared with the document on Walrus and its fingerprint on Arc, in 13 checks that take about 1.5 seconds. <a class="link" href="/verify/">Open Pinwire Verify</a></p>
+        <p class="span-6 start-7">The buyer follows the file at signing. Each email they get later is compared with the document on Walrus and its fingerprint on Arc, in up to 17 checks that take about 2 seconds. <a class="link" href="/verify/">Open Pinwire Verify</a></p>
       </div>
-      <div class="ui app fill" role="img" aria-label="Pinwire Verify: the closings a buyer follows beside the 13 checks for file BT-2026-1182" data-ui-pause-host>
+      <div class="ui app fill" role="img" aria-label="Pinwire Verify: the closings a buyer follows beside the checks for file BT-2026-1182" data-ui-pause-host>
         <div class="app__pane app__pane--list">
           <div class="ui ui-panel ui-win" data-ui="window" data-open="Checking" data-work="Checking" data-done="Paid">
             <div class="ui-win__bar">
@@ -235,7 +235,7 @@
               <li class="is-pass"><b>Arc and Walrus identities match</b><span>Each names the other, both ways</span></li>
               <li class="is-pass"><b>Instructions published</b><span>Revision 0 of 1, stored on Walrus</span></li>
               <li class="is-pass"><b>Published by an authorised staff key</b><span>PublisherCap 0x3bcd…be81 is active</span></li>
-              <li class="is-pass"><b>Pinned on Arc</b><span>PinnedPay 0xf3d7…6818, file BT-2026-1182</span></li>
+              <li class="is-pass"><b>Pinned on Arc</b><span>PinnedPay 0x521e…9f83, file BT-2026-1182</span></li>
               <li class="is-pass"><b>Walrus document matches Arc fingerprint</b><span>sha256 0x77c4…b254, revision 0</span></li>
               <li class="is-pass"><b>Payee is consistent</b><span>Escrow 0xDb2B…7c53 on both chains</span></li>
               <li class="is-pass"><b>No payee change in progress</b><span>Payee unchanged since signing</span></li>
@@ -411,11 +411,12 @@
   instructions: { fileNo: <span class="s">"BT-2026-1182"</span>, amountDue: <span class="s">"7.00"</span>, payTo: escrow },
 });
 
-<span class="c">// buyer: 13 checks, then pay the fingerprint</span>
+<span class="c">// buyer: check both chains, then sign for exactly what was checked</span>
 <span class="k">const</span> v = <span class="k">await</span> pinwire.verify({
   company: <span class="s">"brindlemoor"</span>, fileNo: <span class="s">"BT-2026-1182"</span>, pastedEmail,
 });
-<span class="k">if</span> (v.ok) <span class="k">await</span> pinwire.pay(v, wallet);</code></pre>
+<span class="k">const</span> signed = <span class="k">await</span> pinwire.signPayment(v, wallet); <span class="c">// dies if the pin moves</span>
+<span class="k">await</span> pinwire.submitPayment(relayer, signed);</code></pre>
           </div>
         </div>
       </div>
