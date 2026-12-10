@@ -2,13 +2,50 @@
 // server (see vite.config.ts) so private keys stay in .env on this machine and never reach
 // the browser bundle. The public build ships the buyer page only, with an injected wallet.
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { Pinwire, revokeStaffCap, issueStaffCap, usdcBalance, usdc, getPin, arcExplorerTx, type Instructions } from "@pinwire/sdk";
+import {
+  Pinwire,
+  revokeStaffCap,
+  issueStaffCap,
+  usdcBalance,
+  usdc,
+  getPin,
+  arcExplorerTx,
+  controlOnArc,
+  proposeAdminOnArc,
+  type Instructions,
+  type ReceiptDoc,
+} from "@pinwire/sdk";
 import { sui, evm, SUI_NET, ARC_NET, loadDep, saveDep, wallet, json } from "../../../scripts/env.js";
 import { closingInstructions, demoEmails, nextFileNo } from "../../../scripts/demo-data.js";
 
 const d = () => loadDep();
 let pw: Pinwire | null = null;
 const p = () => (pw ??= new Pinwire({ sui: SUI_NET, arc: ARC_NET, registry: d().registry! }));
+
+// Receipts: after each payment the office machine attests it on Walrus. One pass at a time;
+// the console polls receiptLog to show the Arc -> Walrus hop as it lands.
+let receiptsRunning: Promise<void> | null = null;
+const receiptLog: { at: string; fileNo: string; journalIndex: number; amount: string; txHash: string; ms: number }[] = [];
+function issueReceipts() {
+  if (receiptsRunning) return receiptsRunning;
+  const dep = d();
+  receiptsRunning = p()
+    .issueReceipts(p().publisher(sui.owner), {
+      company: dep.companySlug!,
+      publicationId: dep.publicationId!,
+      publisherCapId: dep.ownerPublisherCapId!,
+      onReceipt: (r: ReceiptDoc, ms: number) =>
+        receiptLog.unshift({ at: new Date().toISOString(), fileNo: r.fileNo, journalIndex: r.journalIndex, amount: usdc.format(BigInt(r.amount)), txHash: r.txHash, ms }),
+    })
+    .then(() => undefined)
+    .catch((e) => console.error("[receipts]", e))
+    .finally(() => (receiptsRunning = null));
+  return receiptsRunning;
+}
+const guardianTx = async (action: Parameters<typeof controlOnArc>[3], fileNo?: string) => {
+  const r = await controlOnArc(p().arc, wallet(p(), "guardian"), d().payContract!, action, fileNo);
+  return { arcTx: r.hash, arcTxUrl: arcExplorerTx(ARC_NET, r.hash) };
+};
 
 const instructions = (payTo: `0x${string}`, overrides: Partial<Instructions> = {}) => closingInstructions(d(), ARC_NET, payTo, overrides);
 
@@ -29,6 +66,7 @@ const routes: Record<string, (body: any) => Promise<unknown>> = {
         attacker: evm.attacker.address,
         buyer: evm.buyer.address,
         titleAdmin: evm.title.address,
+        guardian: evm.guardian.address,
         staffSui: sui.staff.toSuiAddress(),
         ownerSui: sui.owner.toSuiAddress(),
       },
@@ -106,6 +144,33 @@ const routes: Record<string, (body: any) => Promise<unknown>> = {
     return { morse: r.morse, arcTx: r.arc.hash, keptPayee: active.payTo };
   },
 
+  // GUARDIAN: the owner's cold key vetoes a queued payee change on Arc and freezes the file.
+  // It cannot pin or redirect anything, so even a stolen admin key cannot override it.
+  "POST /api/console/guardian-veto": async () => {
+    const dep = d();
+    const { pending } = await getPin(p().arc, dep.payContract!, dep.fileNo!);
+    const out: Record<string, unknown> = {};
+    if (pending.exists) out.cancel = await guardianTx("cancelPending", dep.fileNo!);
+    out.freeze = await guardianTx("freeze", dep.fileNo!);
+    return out;
+  },
+  "POST /api/console/freeze": async () => guardianTx("freeze", d().fileNo!),
+  "POST /api/console/unfreeze": async () => guardianTx("unfreeze", d().fileNo!),
+
+  // ATTACK 3: the stolen Arc admin key tries to hand the whole contract to the thief. The
+  // hand-over waits out the cooldown in public, and every buyer's Verify goes red meanwhile.
+  "POST /api/console/takeover": async () => {
+    const r = await proposeAdminOnArc(p().arc, wallet(p(), "title"), d().payContract!, evm.attacker.address);
+    return { arcTx: r.hash, arcTxUrl: arcExplorerTx(ARC_NET, r.hash), to: evm.attacker.address };
+  },
+  "POST /api/console/block-takeover": async () => guardianTx("cancelAdminTransfer"),
+
+  "POST /api/console/receipts": async () => {
+    await issueReceipts();
+    return { receipts: receiptLog.slice(0, 10) };
+  },
+  "GET /api/console/receipts": async () => ({ running: !!receiptsRunning, receipts: receiptLog.slice(0, 10) }),
+
   // RESET: open the company's next closing (new file number), published by staff and pinned
   // on Arc. A paid file can never be paid again (the contract refuses overpayment), so the
   // demo moves to a fresh file instead of rewriting history.
@@ -129,13 +194,29 @@ const routes: Record<string, (body: any) => Promise<unknown>> = {
     return r;
   },
 
-  // Local demo buyer wallet: verify server-side again, then pay with the buyer key from .env
+  // Local demo buyer wallet: verify server-side again, then the buyer signs one EIP-3009
+  // authorization for exactly the file, document and payee it verified, and the title company
+  // relays it (the buyer sends no transaction). A receipt is issued on Walrus right after.
   "POST /api/demo/pay": async (b) => {
     const dep = d();
-    const v = await p().verify({ company: dep.companySlug!, fileNo: dep.fileNo!, pastedEmail: b.pastedEmail });
+    const fileNo = b.fileNo ?? dep.fileNo!;
+    const v = await p().verify({ company: dep.companySlug!, fileNo, pastedEmail: b.pastedEmail });
     if (!v.ok) return { refused: true, checks: v.checks.filter((c) => c.status === "fail") };
-    const r = await p().pay(v, wallet(p(), "buyer"), b.amount ? usdc.parse(b.amount) : undefined);
-    return { hash: r.hash, settledMs: r.settledMs, block: r.receipt.blockNumber, url: arcExplorerTx(ARC_NET, r.hash) };
+    const amount = b.amount ? usdc.parse(b.amount) : undefined;
+    const t0 = performance.now();
+    const signed = await p().signPayment(v, wallet(p(), "buyer"), amount);
+    const signedMs = Math.round(performance.now() - t0);
+    const r = await p().submitPayment(wallet(p(), "title"), signed);
+    void issueReceipts();
+    return {
+      hash: r.hash,
+      settledMs: r.settledMs,
+      signedMs,
+      method: "signed",
+      relayer: evm.title.address,
+      block: r.receipt.blockNumber,
+      url: arcExplorerTx(ARC_NET, r.hash),
+    };
   },
 
   // The two emails for the current closing (the real one and the forged one)
