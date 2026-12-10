@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en" data-type="software" data-radius="sharp" data-ground="sage" data-buttons="solid">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>For buyers · Pinwire docs</title>
+<meta name="description" content="How to know an email about your closing payment is real, in under two seconds, without calling anyone.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#f8f8f8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wdth,wght@85..100,400..700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/system.css">
+<style>
+:root {
+  --p-bg: #f8f8f8; --p-surface: #eeeeee; --p-ink: #0a0a0a; --p-muted: #5c5c5c;
+  --p-accent: #1f6b3a; --p-accent-ink: #ffffff; --p-action: #1f6b3a; --p-action-ink: #ffffff;
+  --p-inv-bg: #0a0a0a; --p-inv-surface: #171717; --p-inv-ink: #f8f8f8; --p-inv-muted: #939393;
+  --p-inv-accent: #1f6b3a; --p-inv-accent-ink: #ffffff; --p-inv-action: #1f6b3a; --p-inv-action-ink: #ffffff;
+  --font-display: "IBM Plex Sans", system-ui, sans-serif;
+  --font-text: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --display-weight: 500; --display-tracking: -0.025em; --display-tracking-xl: -0.035em;
+}
+</style>
+<link rel="stylesheet" href="/docs.css">
+</head>
+<body>
+<header class="nav">
+  <div class="wrap nav__bar">
+    <a class="skip-link" href="#doc">Skip to content</a>
+    <a class="nav__logo" href="/"><span class="mark" data-mark="dots" aria-hidden="true"></span>Pinwire</a>
+    <nav class="nav__links" aria-label="Main">
+      <div class="nav__item"><a class="nav__link" href="/#how">Product</a></div>
+      <div class="nav__item"><a class="nav__link" href="/#attacks">Security</a></div>
+      <div class="nav__item"><a class="nav__link" href="/docs/" aria-current="page">Docs</a></div>
+    </nav>
+    <div class="nav__actions">
+      <a class="btn btn--primary" href="/verify/">Open Verify</a>
+    </div>
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+</header>
+<main class="wrap docs">
+  <nav class="docs__side" aria-label="Docs">
+      <p>Start</p><a href="/docs/">Overview</a><a href="/docs/quickstart.html">Quick start</a>
+      <p>Reference</p><a href="/docs/sdk.html">SDK</a><a href="/docs/contracts.html">Contracts</a><a href="/docs/deployments.html">Deployments</a>
+      <p>Guides</p><a href="/docs/title-companies.html">For title companies</a><a href="/docs/buyers.html" aria-current="page">For buyers</a><a href="/docs/trust-model.html">Trust model</a>
+  </nav>
+  <article class="doc" id="doc">
+    <p class="doc__crumb">Guides</p>
+    <h1>For buyers</h1>
+    <p class="doc__lead">How to know an email about your closing payment is real, in under two seconds, without calling anyone.</p>
+<h2 id="at-signing-follow-your-file">At signing: follow your file</h2>
+<p>Your title company gives you their name on Pinwire and your file number, usually as a QR code on paper. Scan it, or open <a href="/verify/">Pinwire Verify</a> and type them in. Do this in person or from paper they handed you, never from a link in an email.</p>
+<p>Verify shows the company, whether Pinwire has checked their identity, and the instructions they pinned: amount, payee and expiry.</p>
+
+<h2 id="when-an-email-arrives">When an email arrives</h2>
+<ol class="steps">
+  <li><b>Open your file in Verify</b>From your own bookmark or the app, not a link in the email.</li>
+  <li><b>Paste the email</b>The whole text, including any wallet address in it.</li>
+  <li><b>Read the verdict</b><b>Safe to pay</b> means every check passed and the email agrees with the pinned instructions. <b>Stop</b> means at least one check failed; the failed check says why.</li>
+</ol>
+<div class="note note--stop"><b>If Verify says Stop, do not pay.</b> Call your title company on the number you got at signing. A Stop verdict means the email does not match what the company pinned on Arc, or the instructions themselves are being changed.</div>
+
+<h2 id="paying">Paying</h2>
+<p>When the verdict is Safe to pay, the Pay button sends USDC to your title company's PinnedPay contract with the fingerprint you just verified. The contract pays only the pinned payee, so even a wallet address you mistyped cannot redirect the money. On Arc the payment settles in about a second and the receipt shows the transaction.</p>
+
+<h2 id="what-the-warnings-mean">What the warnings mean</h2>
+<ul>
+  <li><b>Payee change in progress:</b> the company is changing where the money goes. Payments wait until the change applies. Call them before paying.</li>
+  <li><b>Email refers to another file:</b> the email mentions a file number that is not yours.</li>
+  <li><b>Pressure tactics:</b> phrases scammers use, like "updated wire instructions" or "do not call". Real changes do not need them.</li>
+</ul>
+    <nav class="doc__next" aria-label="Pages">
+      <a href="/docs/title-companies.html"><span>Previous</span>For title companies</a>
+      <a href="/docs/trust-model.html" style="text-align:right"><span>Next</span>Trust model</a>
+    </nav>
+  </article>
+  <aside class="docs__toc" aria-label="On this page">
+    <p>On this page</p><a href="#at-signing-follow-your-file">At signing: follow your file</a><a href="#when-an-email-arrives">When an email arrives</a><a href="#paying">Paying</a><a href="#what-the-warnings-mean">What the warnings mean</a>
+  </aside>
+</main>
+<footer class="footer">
+  <div class="wrap footer__legal">
+    <span>&copy; 2026 Pinwire</span>
+    <span class="t-small muted">Built for the Arc + Walrus Challenge. Testnet deployment.</span>
+  </div>
+</footer>
+<script type="module" src="/assets/system.js"></script>
+</body>
+</html>

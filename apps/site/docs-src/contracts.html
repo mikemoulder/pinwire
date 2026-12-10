@@ -1,0 +1,68 @@
+<!--meta {"title": "Contracts", "section": "Reference", "lead": "Two Solidity contracts on Arc. PinwireRegistry maps a company slug to its PinnedPay contract and Morse publication. PinnedPay holds one pin per closing and only pays against it."} -->
+<h2>PinwireRegistry</h2>
+<p>One registry per network, deployed by the operator. A company registers itself; the caller becomes its admin. The operator sets <code>verified</code> after an off-chain identity check.</p>
+<div class="tbl"><table>
+  <thead><tr><th>Function</th><th>Who</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>register(slug, morseSlug, morsePublication, payContract)</code></td><td>anyone</td><td>Claims a slug. Reverts <code>SlugTaken</code> or <code>EmptySlug</code>.</td></tr>
+    <tr><td><code>update(slug, morseSlug, morsePublication, payContract)</code></td><td>company admin</td><td>Changes the links and clears <code>verified</code>: a changed identity must be checked again.</td></tr>
+    <tr><td><code>setVerified(slug, verified)</code></td><td>operator</td><td>Sets the flag verify's <code>verified</code> check reads.</td></tr>
+    <tr><td><code>transferOperator(to)</code></td><td>operator</td><td>Hands over the operator role.</td></tr>
+    <tr><td><code>getCompany(slug)</code></td><td>view</td><td>Admin, PinnedPay, Morse publication and slug, verified, registeredAt.</td></tr>
+    <tr><td><code>companyCount()</code>, <code>slugAt(i)</code></td><td>view</td><td>Enumerates registered companies.</td></tr>
+  </tbody>
+</table></div>
+<p>Events: <code>CompanyRegistered</code>, <code>CompanyUpdated</code>, <code>CompanyVerified</code>, <code>OperatorTransferred</code>.</p>
+
+<h2>PinnedPay</h2>
+<p>One contract per company, deployed with the USDC address, the company's admin key, the payee-change cooldown and its Morse publication id. Files are keyed by <code>keccak256(fileNo)</code>.</p>
+<div class="tbl"><table>
+  <thead><tr><th>Function</th><th>Who</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>pin(fileNo, docHash, blobId, revision, payTo, amount)</code></td><td>admin</td><td>First pin, or same payee: applies immediately and cancels any queued payee change. New payee: queued until <code>now + cooldown</code>.</td></tr>
+    <tr><td><code>cancelPending(fileNo)</code></td><td>admin</td><td>Drops a queued payee change.</td></tr>
+    <tr><td><code>promote(fileNo)</code></td><td>anyone</td><td>Applies a matured payee change. Also happens lazily inside <code>pin</code> and <code>pay</code>.</td></tr>
+    <tr><td><code>pay(fileNo, docHash, amount)</code></td><td>anyone</td><td>Pulls USDC from the caller to the pinned payee, if the quoted hash matches and nothing is pending.</td></tr>
+    <tr><td><code>getPin(fileNo)</code></td><td>view</td><td>The active pin (hash, blob, revision, payee, amount, paid) and any pending change with its <code>effectiveAt</code>.</td></tr>
+    <tr><td><code>transferAdmin(to)</code></td><td>admin</td><td>Hands over the admin key.</td></tr>
+  </tbody>
+</table></div>
+
+<h3>What pay enforces</h3>
+<pre data-title="PinnedPay.sol"><code><span class="k">function</span> pay(string calldata fileNo, bytes32 docHash, uint256 amount) external {
+    <span class="k">if</span> (amount == 0) <span class="k">revert</span> ZeroAmount();
+    bytes32 k = fileKey(fileNo);
+    _promote(k, fileNo);
+    Pin storage p = pins[k];
+    <span class="k">if</span> (!p.exists) <span class="k">revert</span> UnknownFile();
+    Pending storage q = pendings[k];
+    <span class="k">if</span> (q.exists) <span class="k">revert</span> PayeeChangePending(q.effectiveAt);
+    <span class="k">if</span> (p.docHash != docHash) <span class="k">revert</span> HashMismatch(p.docHash, docHash);
+    uint256 remaining = p.amount - p.paid;
+    <span class="k">if</span> (amount &gt; remaining) <span class="k">revert</span> Overpayment(remaining);
+    p.paid += amount;
+    <span class="k">if</span> (!usdc.transferFrom(msg.sender, p.payTo, amount)) <span class="k">revert</span> TransferFailed();
+    <span class="k">emit</span> Paid(k, fileNo, msg.sender, p.payTo, amount, docHash, p.revision);
+}</code></pre>
+<p>The payee is never a parameter. A buyer cannot be talked into paying a different address through PinnedPay, because the contract does not accept one.</p>
+
+<h3>Events and errors</h3>
+<p>Events: <code>Pinned</code>, <code>PayeeChangeQueued</code>, <code>PayeeChangeCancelled</code>, <code>Paid</code>, <code>AdminTransferred</code>.</p>
+<p>Errors: <code>NotAdmin</code>, <code>UnknownFile</code>, <code>HashMismatch(expected, given)</code>, <code>PayeeChangePending(effectiveAt)</code>, <code>Overpayment(remaining)</code>, <code>ZeroAmount</code>, <code>ZeroAddress</code>, <code>TransferFailed</code>.</p>
+
+<h2>Tests</h2>
+<pre data-title="terminal"><code>npm run test:contracts</code></pre>
+<div class="tbl"><table>
+  <thead><tr><th>Test</th><th>Proves</th></tr></thead>
+  <tbody>
+    <tr><td><code>test_pinAndPay</code></td><td>A pinned file is paid to the pinned payee.</td></tr>
+    <tr><td><code>test_onlyAdminCanPin</code></td><td>Any other key reverts <code>NotAdmin</code>.</td></tr>
+    <tr><td><code>test_wrongHashRejected</code></td><td>A stale or forged fingerprint reverts <code>HashMismatch</code>.</td></tr>
+    <tr><td><code>test_unknownFileRejected</code></td><td>Paying an unpinned file reverts.</td></tr>
+    <tr><td><code>test_overpaymentRejected</code></td><td>Payments stop at the pinned amount.</td></tr>
+    <tr><td><code>test_samePayeeRepinIsImmediate</code></td><td>Correcting the amount or date needs no cooldown.</td></tr>
+    <tr><td><code>test_payeeChangeWaitsForCooldown</code></td><td>A new payee blocks payment until the cooldown passes, then applies.</td></tr>
+    <tr><td><code>test_cancelPending</code></td><td>The admin can drop a queued change.</td></tr>
+    <tr><td><code>test_registry</code></td><td>Registration, slug uniqueness, the verified flag and its reset on update.</td></tr>
+  </tbody>
+</table></div>

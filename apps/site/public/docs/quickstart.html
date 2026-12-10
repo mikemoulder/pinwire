@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en" data-type="software" data-radius="sharp" data-ground="sage" data-buttons="solid">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Quick start · Pinwire docs</title>
+<meta name="description" content="Run Pinwire end to end on testnet: generate keys, create the company's Morse publication, deploy the Arc contracts, pin a closing and verify it. Plan on about ten minutes once the wallets are funded.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#f8f8f8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wdth,wght@85..100,400..700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/system.css">
+<style>
+:root {
+  --p-bg: #f8f8f8; --p-surface: #eeeeee; --p-ink: #0a0a0a; --p-muted: #5c5c5c;
+  --p-accent: #1f6b3a; --p-accent-ink: #ffffff; --p-action: #1f6b3a; --p-action-ink: #ffffff;
+  --p-inv-bg: #0a0a0a; --p-inv-surface: #171717; --p-inv-ink: #f8f8f8; --p-inv-muted: #939393;
+  --p-inv-accent: #1f6b3a; --p-inv-accent-ink: #ffffff; --p-inv-action: #1f6b3a; --p-inv-action-ink: #ffffff;
+  --font-display: "IBM Plex Sans", system-ui, sans-serif;
+  --font-text: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --display-weight: 500; --display-tracking: -0.025em; --display-tracking-xl: -0.035em;
+}
+</style>
+<link rel="stylesheet" href="/docs.css">
+</head>
+<body>
+<header class="nav">
+  <div class="wrap nav__bar">
+    <a class="skip-link" href="#doc">Skip to content</a>
+    <a class="nav__logo" href="/"><span class="mark" data-mark="dots" aria-hidden="true"></span>Pinwire</a>
+    <nav class="nav__links" aria-label="Main">
+      <div class="nav__item"><a class="nav__link" href="/#how">Product</a></div>
+      <div class="nav__item"><a class="nav__link" href="/#attacks">Security</a></div>
+      <div class="nav__item"><a class="nav__link" href="/docs/" aria-current="page">Docs</a></div>
+    </nav>
+    <div class="nav__actions">
+      <a class="btn btn--primary" href="/verify/">Open Verify</a>
+    </div>
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+</header>
+<main class="wrap docs">
+  <nav class="docs__side" aria-label="Docs">
+      <p>Start</p><a href="/docs/">Overview</a><a href="/docs/quickstart.html" aria-current="page">Quick start</a>
+      <p>Reference</p><a href="/docs/sdk.html">SDK</a><a href="/docs/contracts.html">Contracts</a><a href="/docs/deployments.html">Deployments</a>
+      <p>Guides</p><a href="/docs/title-companies.html">For title companies</a><a href="/docs/buyers.html">For buyers</a><a href="/docs/trust-model.html">Trust model</a>
+  </nav>
+  <article class="doc" id="doc">
+    <p class="doc__crumb">Start</p>
+    <h1>Quick start</h1>
+    <p class="doc__lead">Run Pinwire end to end on testnet: generate keys, create the company's Morse publication, deploy the Arc contracts, pin a closing and verify it. Plan on about ten minutes once the wallets are funded.</p>
+<h2 id="before-you-start">Before you start</h2>
+<ul>
+  <li>Node.js 20 or later and npm.</li>
+  <li>A clone of the Pinwire repository. All commands run from its root.</li>
+  <li>Access to the Sui testnet faucet and the Circle faucet for Arc testnet USDC.</li>
+</ul>
+<pre data-title="terminal"><code>npm install</code></pre>
+<p>Foundry ships as an npm package in the workspace, so <code>npm run test:contracts</code> works without a separate install.</p>
+
+<h2 id="1-generate-the-wallets">1. Generate the wallets</h2>
+<pre data-title="terminal"><code>npm run keygen</code></pre>
+<p>This writes every key the demo needs to <code>.env</code> (gitignored, never commit it) and prints the addresses to fund. Re-running it keeps existing keys.</p>
+<div class="tbl"><table>
+  <thead><tr><th>Key</th><th>Chain</th><th>Role</th></tr></thead>
+  <tbody>
+    <tr><td><code>SUI_OWNER_KEY</code></td><td>Sui</td><td>Title company. Owns the Morse publication (OwnerCap), issues and revokes staff caps.</td></tr>
+    <tr><td><code>SUI_STAFF_KEY</code></td><td>Sui</td><td>Closing officer. Holds a PublisherCap and publishes revisions.</td></tr>
+    <tr><td><code>ARC_OPERATOR_KEY</code></td><td>Arc</td><td>Registry operator. Deploys PinwireRegistry and sets the verified flag.</td></tr>
+    <tr><td><code>ARC_TITLE_KEY</code></td><td>Arc</td><td>Company admin of its PinnedPay contract. The only key that can pin.</td></tr>
+    <tr><td><code>ARC_BUYER_KEY</code></td><td>Arc</td><td>Demo buyer wallet.</td></tr>
+    <tr><td><code>ARC_ESCROW_KEY</code></td><td>Arc</td><td>The legitimate payee.</td></tr>
+    <tr><td><code>ARC_ATTACKER_KEY</code></td><td>Arc</td><td>The fraudster, for the attack demos.</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="2-fund-them">2. Fund them</h2>
+<ol>
+  <li>Send testnet SUI to the owner address from the Sui faucet.</li>
+  <li>Swap some of it for WAL and give the staff wallet gas and a WAL share. Staff publishes closing revisions, so it pays Walrus storage too.
+<pre data-title="terminal"><code>npm run get-wal -- 1 0.1 0.1   <span class="c"># swap 1 SUI, send staff 0.1 SUI and 0.1 WAL</span></code></pre></li>
+  <li>Request Arc testnet USDC for the operator address from the Circle faucet, then spread it to the title and buyer wallets. USDC is also the gas token on Arc.
+<pre data-title="terminal"><code>npm run fund-arc
+npm run status       <span class="c"># balances of every wallet on Sui and Arc</span></code></pre></li>
+</ol>
+
+<h2 id="3-create-the-company-on-both-chains">3. Create the company on both chains</h2>
+<pre data-title="terminal"><code>npm run seed -- morse      <span class="c"># Morse publication, collections, staff PublisherCap</span>
+npm run deploy             <span class="c"># PinwireRegistry, PinnedPay, register + verify</span>
+npm run seed -- identity   <span class="c"># identity doc on Walrus naming the Arc contracts</span></code></pre>
+<p>After this, Arc's registry points at the Morse publication and the identity document on Walrus points back at the registry, PinnedPay and the admin key. Verify checks both directions.</p>
+
+<h2 id="4-pin-a-closing">4. Pin a closing</h2>
+<pre data-title="terminal"><code>npm run seed -- closing    <span class="c"># instructions to Walrus, fingerprint to Arc</span>
+npm run seed -- emails     <span class="c"># the real email and the forged one, for the demo</span></code></pre>
+<p>The ids land in <code>deployments/arc-testnet.json</code>. The closing is published by the staff key and pinned by the title key, the same split the trust model relies on.</p>
+
+<h2 id="5-verify-and-pay">5. Verify and pay</h2>
+<pre data-title="verify.ts"><code><span class="k">import</span> { Pinwire } <span class="k">from</span> <span class="s">"@pinwire/sdk"</span>;
+<span class="k">import</span> dep <span class="k">from</span> <span class="s">"./deployments/arc-testnet.json"</span>;
+
+<span class="k">const</span> pinwire = <span class="k">new</span> Pinwire({ sui: <span class="s">"testnet"</span>, arc: <span class="s">"arc-testnet"</span>, registry: dep.registry });
+<span class="k">const</span> v = <span class="k">await</span> pinwire.verify({ company: dep.companySlug, fileNo: dep.fileNo });
+console.log(v.ok, v.checks.map((c) =&gt; `${c.status} ${c.label}`));</code></pre>
+<p>Run it with <code>npx tsx verify.ts</code>. Every check should pass. Paste the forged email from step 4 as <code>pastedEmail</code> and the email check fails, which sets <code>ok</code> to false and makes <code>pay</code> refuse.</p>
+<div class="note"><b>Demo cooldown.</b> <code>COOLDOWN_SECONDS=60</code> in <code>.env</code> keeps payee changes short enough to film. Production deployments use 24 hours.</div>
+
+<h2 id="recycling-demo-funds">Recycling demo funds</h2>
+<p>Testnet USDC is rate limited, so the demo amount is 7.00 USDC. After a payment, move it from escrow back to the buyer:</p>
+<pre data-title="terminal"><code>npm run recycle -- 7</code></pre>
+<p>A paid file is never reopened. To demo another payment, open the next file number from the Brindlemoor console.</p>
+    <nav class="doc__next" aria-label="Pages">
+      <a href="/docs/"><span>Previous</span>Overview</a>
+      <a href="/docs/sdk.html" style="text-align:right"><span>Next</span>SDK</a>
+    </nav>
+  </article>
+  <aside class="docs__toc" aria-label="On this page">
+    <p>On this page</p><a href="#before-you-start">Before you start</a><a href="#1-generate-the-wallets">1. Generate the wallets</a><a href="#2-fund-them">2. Fund them</a><a href="#3-create-the-company-on-both-chains">3. Create the company on both chains</a><a href="#4-pin-a-closing">4. Pin a closing</a><a href="#5-verify-and-pay">5. Verify and pay</a><a href="#recycling-demo-funds">Recycling demo funds</a>
+  </aside>
+</main>
+<footer class="footer">
+  <div class="wrap footer__legal">
+    <span>&copy; 2026 Pinwire</span>
+    <span class="t-small muted">Built for the Arc + Walrus Challenge. Testnet deployment.</span>
+  </div>
+</footer>
+<script type="module" src="/assets/system.js"></script>
+</body>
+</html>

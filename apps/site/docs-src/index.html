@@ -1,0 +1,36 @@
+<!--meta {"title": "Pinwire documentation", "section": "Overview", "lead": "Pinwire stops payment-instruction fraud at home closings. The title company stores each closing's instructions on Walrus and pins their fingerprint on Arc. The buyer's USDC can only move to the payee both chains agree on."} -->
+<div class="cards">
+  <a href="/docs/quickstart.html"><b>Quick start</b><span>Run the whole stack on testnet: keys, a Morse publication, contracts, a pinned closing.</span></a>
+  <a href="/docs/sdk.html"><b>SDK reference</b><span>publishInstructions, follow, verify and pay, with every check verify runs.</span></a>
+  <a href="/docs/contracts.html"><b>Contracts</b><span>PinwireRegistry and PinnedPay: functions, events, errors, tests.</span></a>
+  <a href="/docs/trust-model.html"><b>Trust model</b><span>Who holds which key, and what each attacker can and cannot do.</span></a>
+</div>
+
+<h2>The problem</h2>
+<p>A buyer about to close on a house gets an email that looks like it came from their title company: the wiring instructions changed, please send the funds here instead. The email is forged, or sent from a compromised mailbox. The money leaves, settles, and is gone. The FBI's IC3 counted $173.6M in losses from real estate fraud in 2024.</p>
+<p>Every defense today is a phone call, a warning banner or a training video. None of them put the correct instructions somewhere the buyer can check independently of email.</p>
+
+<h2>How Pinwire works</h2>
+<ol class="steps">
+  <li><b>The title company publishes</b>A closing officer writes the payment instructions (file number, amount, payee, PinnedPay contract) as canonical JSON. Pinwire stores the bytes on Walrus through the company's Morse publication, signed by the officer's PublisherCap.</li>
+  <li><b>The company pins the fingerprint on Arc</b>The sha256 of those exact bytes goes into the company's PinnedPay contract with the payee and amount. A new payee waits behind a cooldown that everyone can see.</li>
+  <li><b>The buyer follows the file</b>At signing, the buyer follows the company and file number in Pinwire Verify. From then on the company's identity comes from the Arc registry, never from an email.</li>
+  <li><b>Every email is checked</b>The buyer pastes any payment email. Verify fetches the document from Walrus, re-hashes it, compares it with Arc, and checks the email against it: 13 checks in about 1.5 seconds.</li>
+  <li><b>Payment goes through the pin</b>The buyer pays PinnedPay, quoting the fingerprint they verified. The contract refuses any other hash and sends USDC only to the pinned payee. Settlement on Arc testnet measured 0.93 to 1.23 seconds.</li>
+</ol>
+
+<h2>Why two chains</h2>
+<p>Either chain alone can be defeated by one stolen key. Walrus alone: a stolen staff key publishes a new revision with the attacker's address. Arc alone: a hash with no readable document behind it tells the buyer nothing they can check against an email.</p>
+<p>Pinwire splits the authority. The staff key that writes to Walrus cannot pin on Arc, and the Arc admin key that pins cannot write to Walrus. A forger needs both, and even then a new payee waits out the cooldown in public. The <a href="/docs/trust-model.html">trust model</a> walks through each attack.</p>
+
+<h2>What is in the repository</h2>
+<div class="tbl"><table>
+  <thead><tr><th>Path</th><th>What it is</th></tr></thead>
+  <tbody>
+    <tr><td><code>packages/sdk</code></td><td>The TypeScript SDK: Morse publishing and history, Arc pins, verify, pay.</td></tr>
+    <tr><td><code>contracts/src</code></td><td><code>PinwireRegistry.sol</code> and <code>PinnedPay.sol</code>, with Foundry tests.</td></tr>
+    <tr><td><code>scripts</code></td><td>Key generation, funding, deployment and seeding for testnet.</td></tr>
+    <tr><td><code>apps/site</code></td><td>This site, the docs and Pinwire Verify.</td></tr>
+    <tr><td><code>deployments</code></td><td>Addresses and object ids of the live deployment.</td></tr>
+  </tbody>
+</table></div>

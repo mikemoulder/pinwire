@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en" data-type="software" data-radius="sharp" data-ground="sage" data-buttons="solid">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Contracts · Pinwire docs</title>
+<meta name="description" content="Two Solidity contracts on Arc. PinwireRegistry maps a company slug to its PinnedPay contract and Morse publication. PinnedPay holds one pin per closing and only pays against it.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#f8f8f8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wdth,wght@85..100,400..700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/system.css">
+<style>
+:root {
+  --p-bg: #f8f8f8; --p-surface: #eeeeee; --p-ink: #0a0a0a; --p-muted: #5c5c5c;
+  --p-accent: #1f6b3a; --p-accent-ink: #ffffff; --p-action: #1f6b3a; --p-action-ink: #ffffff;
+  --p-inv-bg: #0a0a0a; --p-inv-surface: #171717; --p-inv-ink: #f8f8f8; --p-inv-muted: #939393;
+  --p-inv-accent: #1f6b3a; --p-inv-accent-ink: #ffffff; --p-inv-action: #1f6b3a; --p-inv-action-ink: #ffffff;
+  --font-display: "IBM Plex Sans", system-ui, sans-serif;
+  --font-text: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --display-weight: 500; --display-tracking: -0.025em; --display-tracking-xl: -0.035em;
+}
+</style>
+<link rel="stylesheet" href="/docs.css">
+</head>
+<body>
+<header class="nav">
+  <div class="wrap nav__bar">
+    <a class="skip-link" href="#doc">Skip to content</a>
+    <a class="nav__logo" href="/"><span class="mark" data-mark="dots" aria-hidden="true"></span>Pinwire</a>
+    <nav class="nav__links" aria-label="Main">
+      <div class="nav__item"><a class="nav__link" href="/#how">Product</a></div>
+      <div class="nav__item"><a class="nav__link" href="/#attacks">Security</a></div>
+      <div class="nav__item"><a class="nav__link" href="/docs/" aria-current="page">Docs</a></div>
+    </nav>
+    <div class="nav__actions">
+      <a class="btn btn--primary" href="/verify/">Open Verify</a>
+    </div>
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+</header>
+<main class="wrap docs">
+  <nav class="docs__side" aria-label="Docs">
+      <p>Start</p><a href="/docs/">Overview</a><a href="/docs/quickstart.html">Quick start</a>
+      <p>Reference</p><a href="/docs/sdk.html">SDK</a><a href="/docs/contracts.html" aria-current="page">Contracts</a><a href="/docs/deployments.html">Deployments</a>
+      <p>Guides</p><a href="/docs/title-companies.html">For title companies</a><a href="/docs/buyers.html">For buyers</a><a href="/docs/trust-model.html">Trust model</a>
+  </nav>
+  <article class="doc" id="doc">
+    <p class="doc__crumb">Reference</p>
+    <h1>Contracts</h1>
+    <p class="doc__lead">Two Solidity contracts on Arc. PinwireRegistry maps a company slug to its PinnedPay contract and Morse publication. PinnedPay holds one pin per closing and only pays against it.</p>
+<h2 id="pinwireregistry">PinwireRegistry</h2>
+<p>One registry per network, deployed by the operator. A company registers itself; the caller becomes its admin. The operator sets <code>verified</code> after an off-chain identity check.</p>
+<div class="tbl"><table>
+  <thead><tr><th>Function</th><th>Who</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>register(slug, morseSlug, morsePublication, payContract)</code></td><td>anyone</td><td>Claims a slug. Reverts <code>SlugTaken</code> or <code>EmptySlug</code>.</td></tr>
+    <tr><td><code>update(slug, morseSlug, morsePublication, payContract)</code></td><td>company admin</td><td>Changes the links and clears <code>verified</code>: a changed identity must be checked again.</td></tr>
+    <tr><td><code>setVerified(slug, verified)</code></td><td>operator</td><td>Sets the flag verify's <code>verified</code> check reads.</td></tr>
+    <tr><td><code>transferOperator(to)</code></td><td>operator</td><td>Hands over the operator role.</td></tr>
+    <tr><td><code>getCompany(slug)</code></td><td>view</td><td>Admin, PinnedPay, Morse publication and slug, verified, registeredAt.</td></tr>
+    <tr><td><code>companyCount()</code>, <code>slugAt(i)</code></td><td>view</td><td>Enumerates registered companies.</td></tr>
+  </tbody>
+</table></div>
+<p>Events: <code>CompanyRegistered</code>, <code>CompanyUpdated</code>, <code>CompanyVerified</code>, <code>OperatorTransferred</code>.</p>
+
+<h2 id="pinnedpay">PinnedPay</h2>
+<p>One contract per company, deployed with the USDC address, the company's admin key, the payee-change cooldown and its Morse publication id. Files are keyed by <code>keccak256(fileNo)</code>.</p>
+<div class="tbl"><table>
+  <thead><tr><th>Function</th><th>Who</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>pin(fileNo, docHash, blobId, revision, payTo, amount)</code></td><td>admin</td><td>First pin, or same payee: applies immediately and cancels any queued payee change. New payee: queued until <code>now + cooldown</code>.</td></tr>
+    <tr><td><code>cancelPending(fileNo)</code></td><td>admin</td><td>Drops a queued payee change.</td></tr>
+    <tr><td><code>promote(fileNo)</code></td><td>anyone</td><td>Applies a matured payee change. Also happens lazily inside <code>pin</code> and <code>pay</code>.</td></tr>
+    <tr><td><code>pay(fileNo, docHash, amount)</code></td><td>anyone</td><td>Pulls USDC from the caller to the pinned payee, if the quoted hash matches and nothing is pending.</td></tr>
+    <tr><td><code>getPin(fileNo)</code></td><td>view</td><td>The active pin (hash, blob, revision, payee, amount, paid) and any pending change with its <code>effectiveAt</code>.</td></tr>
+    <tr><td><code>transferAdmin(to)</code></td><td>admin</td><td>Hands over the admin key.</td></tr>
+  </tbody>
+</table></div>
+
+<h3>What pay enforces</h3>
+<pre data-title="PinnedPay.sol"><code><span class="k">function</span> pay(string calldata fileNo, bytes32 docHash, uint256 amount) external {
+    <span class="k">if</span> (amount == 0) <span class="k">revert</span> ZeroAmount();
+    bytes32 k = fileKey(fileNo);
+    _promote(k, fileNo);
+    Pin storage p = pins[k];
+    <span class="k">if</span> (!p.exists) <span class="k">revert</span> UnknownFile();
+    Pending storage q = pendings[k];
+    <span class="k">if</span> (q.exists) <span class="k">revert</span> PayeeChangePending(q.effectiveAt);
+    <span class="k">if</span> (p.docHash != docHash) <span class="k">revert</span> HashMismatch(p.docHash, docHash);
+    uint256 remaining = p.amount - p.paid;
+    <span class="k">if</span> (amount &gt; remaining) <span class="k">revert</span> Overpayment(remaining);
+    p.paid += amount;
+    <span class="k">if</span> (!usdc.transferFrom(msg.sender, p.payTo, amount)) <span class="k">revert</span> TransferFailed();
+    <span class="k">emit</span> Paid(k, fileNo, msg.sender, p.payTo, amount, docHash, p.revision);
+}</code></pre>
+<p>The payee is never a parameter. A buyer cannot be talked into paying a different address through PinnedPay, because the contract does not accept one.</p>
+
+<h3>Events and errors</h3>
+<p>Events: <code>Pinned</code>, <code>PayeeChangeQueued</code>, <code>PayeeChangeCancelled</code>, <code>Paid</code>, <code>AdminTransferred</code>.</p>
+<p>Errors: <code>NotAdmin</code>, <code>UnknownFile</code>, <code>HashMismatch(expected, given)</code>, <code>PayeeChangePending(effectiveAt)</code>, <code>Overpayment(remaining)</code>, <code>ZeroAmount</code>, <code>ZeroAddress</code>, <code>TransferFailed</code>.</p>
+
+<h2 id="tests">Tests</h2>
+<pre data-title="terminal"><code>npm run test:contracts</code></pre>
+<div class="tbl"><table>
+  <thead><tr><th>Test</th><th>Proves</th></tr></thead>
+  <tbody>
+    <tr><td><code>test_pinAndPay</code></td><td>A pinned file is paid to the pinned payee.</td></tr>
+    <tr><td><code>test_onlyAdminCanPin</code></td><td>Any other key reverts <code>NotAdmin</code>.</td></tr>
+    <tr><td><code>test_wrongHashRejected</code></td><td>A stale or forged fingerprint reverts <code>HashMismatch</code>.</td></tr>
+    <tr><td><code>test_unknownFileRejected</code></td><td>Paying an unpinned file reverts.</td></tr>
+    <tr><td><code>test_overpaymentRejected</code></td><td>Payments stop at the pinned amount.</td></tr>
+    <tr><td><code>test_samePayeeRepinIsImmediate</code></td><td>Correcting the amount or date needs no cooldown.</td></tr>
+    <tr><td><code>test_payeeChangeWaitsForCooldown</code></td><td>A new payee blocks payment until the cooldown passes, then applies.</td></tr>
+    <tr><td><code>test_cancelPending</code></td><td>The admin can drop a queued change.</td></tr>
+    <tr><td><code>test_registry</code></td><td>Registration, slug uniqueness, the verified flag and its reset on update.</td></tr>
+  </tbody>
+</table></div>
+    <nav class="doc__next" aria-label="Pages">
+      <a href="/docs/sdk.html"><span>Previous</span>SDK</a>
+      <a href="/docs/deployments.html" style="text-align:right"><span>Next</span>Deployments</a>
+    </nav>
+  </article>
+  <aside class="docs__toc" aria-label="On this page">
+    <p>On this page</p><a href="#pinwireregistry">PinwireRegistry</a><a href="#pinnedpay">PinnedPay</a><a href="#tests">Tests</a>
+  </aside>
+</main>
+<footer class="footer">
+  <div class="wrap footer__legal">
+    <span>&copy; 2026 Pinwire</span>
+    <span class="t-small muted">Built for the Arc + Walrus Challenge. Testnet deployment.</span>
+  </div>
+</footer>
+<script type="module" src="/assets/system.js"></script>
+</body>
+</html>

@@ -1,0 +1,61 @@
+<!--meta {"title": "Quick start", "section": "Start", "lead": "Run Pinwire end to end on testnet: generate keys, create the company's Morse publication, deploy the Arc contracts, pin a closing and verify it. Plan on about ten minutes once the wallets are funded."} -->
+<h2>Before you start</h2>
+<ul>
+  <li>Node.js 20 or later and npm.</li>
+  <li>A clone of the Pinwire repository. All commands run from its root.</li>
+  <li>Access to the Sui testnet faucet and the Circle faucet for Arc testnet USDC.</li>
+</ul>
+<pre data-title="terminal"><code>npm install</code></pre>
+<p>Foundry ships as an npm package in the workspace, so <code>npm run test:contracts</code> works without a separate install.</p>
+
+<h2>1. Generate the wallets</h2>
+<pre data-title="terminal"><code>npm run keygen</code></pre>
+<p>This writes every key the demo needs to <code>.env</code> (gitignored, never commit it) and prints the addresses to fund. Re-running it keeps existing keys.</p>
+<div class="tbl"><table>
+  <thead><tr><th>Key</th><th>Chain</th><th>Role</th></tr></thead>
+  <tbody>
+    <tr><td><code>SUI_OWNER_KEY</code></td><td>Sui</td><td>Title company. Owns the Morse publication (OwnerCap), issues and revokes staff caps.</td></tr>
+    <tr><td><code>SUI_STAFF_KEY</code></td><td>Sui</td><td>Closing officer. Holds a PublisherCap and publishes revisions.</td></tr>
+    <tr><td><code>ARC_OPERATOR_KEY</code></td><td>Arc</td><td>Registry operator. Deploys PinwireRegistry and sets the verified flag.</td></tr>
+    <tr><td><code>ARC_TITLE_KEY</code></td><td>Arc</td><td>Company admin of its PinnedPay contract. The only key that can pin.</td></tr>
+    <tr><td><code>ARC_BUYER_KEY</code></td><td>Arc</td><td>Demo buyer wallet.</td></tr>
+    <tr><td><code>ARC_ESCROW_KEY</code></td><td>Arc</td><td>The legitimate payee.</td></tr>
+    <tr><td><code>ARC_ATTACKER_KEY</code></td><td>Arc</td><td>The fraudster, for the attack demos.</td></tr>
+  </tbody>
+</table></div>
+
+<h2>2. Fund them</h2>
+<ol>
+  <li>Send testnet SUI to the owner address from the Sui faucet.</li>
+  <li>Swap some of it for WAL and give the staff wallet gas and a WAL share. Staff publishes closing revisions, so it pays Walrus storage too.
+<pre data-title="terminal"><code>npm run get-wal -- 1 0.1 0.1   <span class="c"># swap 1 SUI, send staff 0.1 SUI and 0.1 WAL</span></code></pre></li>
+  <li>Request Arc testnet USDC for the operator address from the Circle faucet, then spread it to the title and buyer wallets. USDC is also the gas token on Arc.
+<pre data-title="terminal"><code>npm run fund-arc
+npm run status       <span class="c"># balances of every wallet on Sui and Arc</span></code></pre></li>
+</ol>
+
+<h2>3. Create the company on both chains</h2>
+<pre data-title="terminal"><code>npm run seed -- morse      <span class="c"># Morse publication, collections, staff PublisherCap</span>
+npm run deploy             <span class="c"># PinwireRegistry, PinnedPay, register + verify</span>
+npm run seed -- identity   <span class="c"># identity doc on Walrus naming the Arc contracts</span></code></pre>
+<p>After this, Arc's registry points at the Morse publication and the identity document on Walrus points back at the registry, PinnedPay and the admin key. Verify checks both directions.</p>
+
+<h2>4. Pin a closing</h2>
+<pre data-title="terminal"><code>npm run seed -- closing    <span class="c"># instructions to Walrus, fingerprint to Arc</span>
+npm run seed -- emails     <span class="c"># the real email and the forged one, for the demo</span></code></pre>
+<p>The ids land in <code>deployments/arc-testnet.json</code>. The closing is published by the staff key and pinned by the title key, the same split the trust model relies on.</p>
+
+<h2>5. Verify and pay</h2>
+<pre data-title="verify.ts"><code><span class="k">import</span> { Pinwire } <span class="k">from</span> <span class="s">"@pinwire/sdk"</span>;
+<span class="k">import</span> dep <span class="k">from</span> <span class="s">"./deployments/arc-testnet.json"</span>;
+
+<span class="k">const</span> pinwire = <span class="k">new</span> Pinwire({ sui: <span class="s">"testnet"</span>, arc: <span class="s">"arc-testnet"</span>, registry: dep.registry });
+<span class="k">const</span> v = <span class="k">await</span> pinwire.verify({ company: dep.companySlug, fileNo: dep.fileNo });
+console.log(v.ok, v.checks.map((c) =&gt; `${c.status} ${c.label}`));</code></pre>
+<p>Run it with <code>npx tsx verify.ts</code>. Every check should pass. Paste the forged email from step 4 as <code>pastedEmail</code> and the email check fails, which sets <code>ok</code> to false and makes <code>pay</code> refuse.</p>
+<div class="note"><b>Demo cooldown.</b> <code>COOLDOWN_SECONDS=60</code> in <code>.env</code> keeps payee changes short enough to film. Production deployments use 24 hours.</div>
+
+<h2>Recycling demo funds</h2>
+<p>Testnet USDC is rate limited, so the demo amount is 7.00 USDC. After a payment, move it from escrow back to the buyer:</p>
+<pre data-title="terminal"><code>npm run recycle -- 7</code></pre>
+<p>A paid file is never reopened. To demo another payment, open the next file number from the Brindlemoor console.</p>

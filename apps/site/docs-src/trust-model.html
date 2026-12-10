@@ -1,0 +1,36 @@
+<!--meta {"title": "Trust model", "section": "Guides", "lead": "Who can change payment instructions, what each key controls, and what an attacker holding one or more of them can do. Every attack here was run against the live testnet deployment."} -->
+<h2>The keys</h2>
+<div class="tbl"><table>
+  <thead><tr><th>Key</th><th>Held by</th><th>Controls</th></tr></thead>
+  <tbody>
+    <tr><td>Sui OwnerCap</td><td>Title company</td><td>The Morse publication: issues and revokes PublisherCaps.</td></tr>
+    <tr><td>Sui PublisherCap</td><td>Each closing officer</td><td>Publishes revisions to Walrus. Cannot touch Arc.</td></tr>
+    <tr><td>Arc admin</td><td>Company approver</td><td>Pins fingerprints on its PinnedPay. Cannot publish to Walrus.</td></tr>
+    <tr><td>Registry operator</td><td>Pinwire</td><td>Sets the verified flag. Cannot pin, publish or move funds.</td></tr>
+  </tbody>
+</table></div>
+
+<h2>The invariants</h2>
+<ol>
+  <li><b>Money follows the pin.</b> PinnedPay has no payee parameter. It pays the pinned address or nothing.</li>
+  <li><b>The pin follows the document.</b> <code>pay</code> requires the sha256 the buyer verified against Walrus. A different document has a different hash and reverts <code>HashMismatch</code>.</li>
+  <li><b>A new payee is public before it is real.</b> Changes queue for the cooldown, show as pending in every follower's Verify, and block payment until they apply.</li>
+  <li><b>The company comes from Arc, not the email.</b> Followed slugs resolve in the registry; the identity document on Walrus must point back at the same contracts.</li>
+</ol>
+
+<h2>Attacks</h2>
+<h3>Forged email</h3>
+<p>The attacker sends "updated wire instructions" with their wallet. Nothing on either chain changes. Verify fails <code>email-address</code>, flags the pressure phrasing, and <code>pay</code> refuses. Even if the buyer sent USDC through PinnedPay anyway, it would go to the pinned payee.</p>
+<h3>Stolen staff key</h3>
+<p>The attacker publishes a new revision naming their wallet. Walrus now has it, but Arc still pins the old hash and payee. Verify fails <code>fingerprint</code> and <code>payee</code>. After the owner revokes the cap, <code>author</code> fails too. The owner republishes the real document and everything returns to green.</p>
+<h3>Stolen Arc admin key</h3>
+<p>The attacker pins a new payee. It does not apply: it queues behind the cooldown, Verify fails <code>pending</code>, and PinnedPay reverts <code>PayeeChangePending</code>. The company cancels it. The attacker also cannot produce a matching Walrus document without a staff key, so <code>fingerprint</code> fails as well.</p>
+<h3>Lookalike company or link</h3>
+<p>A scam email links to a cloned site or a slug like "brindlemoor-escrow". The buyer already follows the real slug, which resolves to one registry entry. An unverified or unknown slug fails <code>company</code> or <code>verified</code>. This is also why Verify lives on Pinwire's domain, not the title company's: a cloned company site cannot clone the registry.</p>
+
+<h2>What Pinwire does not cover</h2>
+<ul>
+  <li>A buyer who never follows the file and pays an address from an email directly, outside PinnedPay.</li>
+  <li>A company compromised for longer than the cooldown without anyone looking. The pending change is public, but someone has to see it; buyers following the file will.</li>
+  <li>Fiat wires. Pinwire protects USDC settlement on Arc.</li>
+</ul>

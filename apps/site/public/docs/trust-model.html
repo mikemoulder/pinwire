@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en" data-type="software" data-radius="sharp" data-ground="sage" data-buttons="solid">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Trust model · Pinwire docs</title>
+<meta name="description" content="Who can change payment instructions, what each key controls, and what an attacker holding one or more of them can do. Every attack here was run against the live testnet deployment.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#f8f8f8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wdth,wght@85..100,400..700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/system.css">
+<style>
+:root {
+  --p-bg: #f8f8f8; --p-surface: #eeeeee; --p-ink: #0a0a0a; --p-muted: #5c5c5c;
+  --p-accent: #1f6b3a; --p-accent-ink: #ffffff; --p-action: #1f6b3a; --p-action-ink: #ffffff;
+  --p-inv-bg: #0a0a0a; --p-inv-surface: #171717; --p-inv-ink: #f8f8f8; --p-inv-muted: #939393;
+  --p-inv-accent: #1f6b3a; --p-inv-accent-ink: #ffffff; --p-inv-action: #1f6b3a; --p-inv-action-ink: #ffffff;
+  --font-display: "IBM Plex Sans", system-ui, sans-serif;
+  --font-text: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --display-weight: 500; --display-tracking: -0.025em; --display-tracking-xl: -0.035em;
+}
+</style>
+<link rel="stylesheet" href="/docs.css">
+</head>
+<body>
+<header class="nav">
+  <div class="wrap nav__bar">
+    <a class="skip-link" href="#doc">Skip to content</a>
+    <a class="nav__logo" href="/"><span class="mark" data-mark="dots" aria-hidden="true"></span>Pinwire</a>
+    <nav class="nav__links" aria-label="Main">
+      <div class="nav__item"><a class="nav__link" href="/#how">Product</a></div>
+      <div class="nav__item"><a class="nav__link" href="/#attacks">Security</a></div>
+      <div class="nav__item"><a class="nav__link" href="/docs/" aria-current="page">Docs</a></div>
+    </nav>
+    <div class="nav__actions">
+      <a class="btn btn--primary" href="/verify/">Open Verify</a>
+    </div>
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+</header>
+<main class="wrap docs">
+  <nav class="docs__side" aria-label="Docs">
+      <p>Start</p><a href="/docs/">Overview</a><a href="/docs/quickstart.html">Quick start</a>
+      <p>Reference</p><a href="/docs/sdk.html">SDK</a><a href="/docs/contracts.html">Contracts</a><a href="/docs/deployments.html">Deployments</a>
+      <p>Guides</p><a href="/docs/title-companies.html">For title companies</a><a href="/docs/buyers.html">For buyers</a><a href="/docs/trust-model.html" aria-current="page">Trust model</a>
+  </nav>
+  <article class="doc" id="doc">
+    <p class="doc__crumb">Guides</p>
+    <h1>Trust model</h1>
+    <p class="doc__lead">Who can change payment instructions, what each key controls, and what an attacker holding one or more of them can do. Every attack here was run against the live testnet deployment.</p>
+<h2 id="the-keys">The keys</h2>
+<div class="tbl"><table>
+  <thead><tr><th>Key</th><th>Held by</th><th>Controls</th></tr></thead>
+  <tbody>
+    <tr><td>Sui OwnerCap</td><td>Title company</td><td>The Morse publication: issues and revokes PublisherCaps.</td></tr>
+    <tr><td>Sui PublisherCap</td><td>Each closing officer</td><td>Publishes revisions to Walrus. Cannot touch Arc.</td></tr>
+    <tr><td>Arc admin</td><td>Company approver</td><td>Pins fingerprints on its PinnedPay. Cannot publish to Walrus.</td></tr>
+    <tr><td>Registry operator</td><td>Pinwire</td><td>Sets the verified flag. Cannot pin, publish or move funds.</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="the-invariants">The invariants</h2>
+<ol>
+  <li><b>Money follows the pin.</b> PinnedPay has no payee parameter. It pays the pinned address or nothing.</li>
+  <li><b>The pin follows the document.</b> <code>pay</code> requires the sha256 the buyer verified against Walrus. A different document has a different hash and reverts <code>HashMismatch</code>.</li>
+  <li><b>A new payee is public before it is real.</b> Changes queue for the cooldown, show as pending in every follower's Verify, and block payment until they apply.</li>
+  <li><b>The company comes from Arc, not the email.</b> Followed slugs resolve in the registry; the identity document on Walrus must point back at the same contracts.</li>
+</ol>
+
+<h2 id="attacks">Attacks</h2>
+<h3>Forged email</h3>
+<p>The attacker sends "updated wire instructions" with their wallet. Nothing on either chain changes. Verify fails <code>email-address</code>, flags the pressure phrasing, and <code>pay</code> refuses. Even if the buyer sent USDC through PinnedPay anyway, it would go to the pinned payee.</p>
+<h3>Stolen staff key</h3>
+<p>The attacker publishes a new revision naming their wallet. Walrus now has it, but Arc still pins the old hash and payee. Verify fails <code>fingerprint</code> and <code>payee</code>. After the owner revokes the cap, <code>author</code> fails too. The owner republishes the real document and everything returns to green.</p>
+<h3>Stolen Arc admin key</h3>
+<p>The attacker pins a new payee. It does not apply: it queues behind the cooldown, Verify fails <code>pending</code>, and PinnedPay reverts <code>PayeeChangePending</code>. The company cancels it. The attacker also cannot produce a matching Walrus document without a staff key, so <code>fingerprint</code> fails as well.</p>
+<h3>Lookalike company or link</h3>
+<p>A scam email links to a cloned site or a slug like "brindlemoor-escrow". The buyer already follows the real slug, which resolves to one registry entry. An unverified or unknown slug fails <code>company</code> or <code>verified</code>. This is also why Verify lives on Pinwire's domain, not the title company's: a cloned company site cannot clone the registry.</p>
+
+<h2 id="what-pinwire-does-not-cover">What Pinwire does not cover</h2>
+<ul>
+  <li>A buyer who never follows the file and pays an address from an email directly, outside PinnedPay.</li>
+  <li>A company compromised for longer than the cooldown without anyone looking. The pending change is public, but someone has to see it; buyers following the file will.</li>
+  <li>Fiat wires. Pinwire protects USDC settlement on Arc.</li>
+</ul>
+    <nav class="doc__next" aria-label="Pages">
+      <a href="/docs/buyers.html"><span>Previous</span>For buyers</a>
+      
+    </nav>
+  </article>
+  <aside class="docs__toc" aria-label="On this page">
+    <p>On this page</p><a href="#the-keys">The keys</a><a href="#the-invariants">The invariants</a><a href="#attacks">Attacks</a><a href="#what-pinwire-does-not-cover">What Pinwire does not cover</a>
+  </aside>
+</main>
+<footer class="footer">
+  <div class="wrap footer__legal">
+    <span>&copy; 2026 Pinwire</span>
+    <span class="t-small muted">Built for the Arc + Walrus Challenge. Testnet deployment.</span>
+  </div>
+</footer>
+<script type="module" src="/assets/system.js"></script>
+</body>
+</html>

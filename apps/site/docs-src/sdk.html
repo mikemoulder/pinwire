@@ -1,0 +1,106 @@
+<!--meta {"title": "SDK reference", "section": "Reference", "lead": "<code>@pinwire/sdk</code> is one TypeScript package for both sides of a closing. Title companies publish and pin; buyers and banks follow, verify and pay. It talks to Sui, Walrus and Arc directly, with no Pinwire server in the path."} -->
+<h2>Install and configure</h2>
+<p>The SDK lives in <code>packages/sdk</code> of the repository and is used as a workspace package. It depends on <code>@mysten/sui</code>, <code>@mysten/walrus</code>, the Morse SDK and <code>viem</code>, and runs in Node 20+ and in browsers.</p>
+<pre data-title="pinwire.ts"><code><span class="k">import</span> { Pinwire } <span class="k">from</span> <span class="s">"@pinwire/sdk"</span>;
+
+<span class="k">const</span> pinwire = <span class="k">new</span> Pinwire({
+  sui: <span class="s">"testnet"</span>,                 <span class="c">// "testnet" | "mainnet"</span>
+  arc: <span class="s">"arc-testnet"</span>,             <span class="c">// "arc-testnet" | "arc-mainnet"</span>
+  registry: <span class="s">"0xc8f327b3cc9d007f347f1a46188bd12f272b2cda"</span>,
+  <span class="c">// suiRpcUrl, arcRpcUrl: optional overrides</span>
+});</code></pre>
+
+<h2>The instructions document</h2>
+<p>Everything Pinwire protects is one JSON document per closing. Publisher and verifier must agree on its bytes, so the SDK encodes it one way only: keys sorted at every level, no whitespace. The verifier never re-encodes; it hashes exactly the bytes it downloaded from Walrus.</p>
+<pre data-title="Instructions"><code>{
+  schema: <span class="s">"pinwire/instructions@1"</span>,
+  company: <span class="s">"brindlemoor"</span>,      <span class="c">// registry slug</span>
+  fileNo: <span class="s">"BT-2026-1182"</span>,
+  property?: string, payer?: string,
+  amountDue: <span class="s">"7.00"</span>,           <span class="c">// decimal USDC string</span>
+  currency: <span class="s">"USDC"</span>,
+  chain: <span class="s">"arc-testnet"</span>,
+  payContract: <span class="s">"0xf3d7…6818"</span>,   <span class="c">// the company's PinnedPay</span>
+  payTo: <span class="s">"0xDb2B…7c53"</span>,         <span class="c">// final recipient, enforced on Arc</span>
+  validUntil?: <span class="s">"2026-12-31"</span>, note?: string,
+  issuedAt: <span class="s">"2026-12-10T09:00:00Z"</span>
+}</code></pre>
+<p>Helpers: <code>canonicalJson(value)</code>, <code>encodeInstructions(i)</code>, <code>decodeInstructions(bytes)</code>, <code>sha256Hex(bytes)</code> (WebCrypto, so it works in the browser).</p>
+
+<h2>Publishing (title company)</h2>
+<h3>publisher(signer)</h3>
+<p>Opens a Morse publisher session for a Sui signer, typically the closing officer's key that holds a PublisherCap.</p>
+<h3>publishInstructions(session, arcAdmin, args)</h3>
+<p>Writes the document to the <code>closings</code> collection on Walrus, then pins its sha256 on Arc with the payee and amount. Returns <code>{ morse, arc }</code> with the revision id, blob id, doc hash and Arc transaction.</p>
+<pre data-title="publish.ts"><code><span class="k">import</span> { Ed25519Keypair } <span class="k">from</span> <span class="s">"@mysten/sui/keypairs/ed25519"</span>;
+<span class="k">import</span> { privateKeyToAccount } <span class="k">from</span> <span class="s">"viem/accounts"</span>;
+<span class="k">import</span> { arcWallet } <span class="k">from</span> <span class="s">"@pinwire/sdk"</span>;
+
+<span class="k">const</span> staff = pinwire.publisher(Ed25519Keypair.fromSecretKey(process.env.SUI_STAFF_KEY!));
+<span class="k">const</span> admin = arcWallet(pinwire.arc, privateKeyToAccount(process.env.ARC_TITLE_KEY <span class="k">as</span> `0x${string}`));
+
+<span class="k">const</span> { morse, arc } = <span class="k">await</span> pinwire.publishInstructions(staff, admin, {
+  publicationId, publisherCapId,
+  instructions: { schema: <span class="s">"pinwire/instructions@1"</span>, company: <span class="s">"brindlemoor"</span>, fileNo: <span class="s">"BT-2026-1182"</span>,
+    amountDue: <span class="s">"7.00"</span>, currency: <span class="s">"USDC"</span>, chain: <span class="s">"arc-testnet"</span>,
+    payContract, payTo: escrow, issuedAt: <span class="k">new</span> Date().toISOString() },
+});</code></pre>
+<div class="note">In production the two keys belong to different people: the officer signs on Sui, and a separate approver holds the Arc admin key. The demo console runs both on one machine.</div>
+<h3>publishIdentity, publishReceipt, publishUnpinned</h3>
+<ul>
+  <li><code>publishIdentity(session, { publicationId, publisherCapId, identity })</code> writes the identity document (<code>pinwire/identity@1</code>) naming the registry, PinnedPay and Arc admin. Verify checks that it agrees with the registry.</li>
+  <li><code>publishReceipt(session, { ..., fileNo, receipt })</code> writes a receipt to the <code>receipts</code> collection.</li>
+  <li><code>publishUnpinned(session, ...)</code> publishes to Walrus without pinning on Arc. It exists to demonstrate what a stolen staff key alone can do, and verify catches it.</li>
+</ul>
+<p>Lower-level functions are exported too: <code>createCompanyPublication</code>, <code>issueStaffCap</code>, <code>revokeStaffCap</code>, <code>publishDocument</code>, <code>findEntry</code>, <code>readHistory</code>, <code>pinOnArc</code>, <code>getPin</code>, <code>getCompany</code>, <code>usdcBalance</code>.</p>
+
+<h2>Verifying (buyer)</h2>
+<h3>follow(slug)</h3>
+<p>Resolves a company from the Arc registry and throws if the slug is not registered. Call it at contract signing, from a slug the buyer was handed in person or by QR code, never from an email.</p>
+<h3>verify({ company, fileNo, pastedEmail?, now? })</h3>
+<p>Runs every check and returns a <code>VerifyResult</code>. <code>ok</code> is true only if no check failed; warnings do not block.</p>
+<pre data-title="VerifyResult"><code>{
+  ok: boolean,
+  company, instructions, history, current, pin, email,
+  checks: { id, label, status: <span class="s">"pass"</span> | <span class="s">"fail"</span> | <span class="s">"warn"</span>, detail }[],
+  payable: { payContract, fileNo, docHash, amount } | null,
+  links: { publication?, blob?, payContract? }
+}</code></pre>
+
+<h3>The 13 checks</h3>
+<div class="tbl"><table>
+  <thead><tr><th>id</th><th>Label</th><th>Fails when</th></tr></thead>
+  <tbody>
+    <tr><td><code>company</code></td><td>Company is registered</td><td>The slug is not in the Arc registry.</td></tr>
+    <tr><td><code>verified</code></td><td>Company identity verified</td><td>The registry operator has not set the verified flag, or it was cleared by an update.</td></tr>
+    <tr><td><code>link</code></td><td>Arc and Walrus identities match</td><td>The identity document on Walrus does not name the same registry, PinnedPay and admin as Arc.</td></tr>
+    <tr><td><code>found</code></td><td>Instructions published</td><td>No entry for the file number in the company's <code>closings</code> collection.</td></tr>
+    <tr><td><code>author</code></td><td>Published by an authorised staff key</td><td>The current revision's PublisherCap has been revoked.</td></tr>
+    <tr><td><code>pinned</code></td><td>Fingerprint pinned on Arc</td><td>PinnedPay has no pin for the file.</td></tr>
+    <tr><td><code>fingerprint</code></td><td>Walrus document matches Arc fingerprint</td><td>sha256 of the downloaded bytes differs from the pinned hash.</td></tr>
+    <tr><td><code>payee</code></td><td>Payee is consistent</td><td>The document's <code>payTo</code> differs from the payee PinnedPay will pay.</td></tr>
+    <tr><td><code>pending</code></td><td>No payee change in progress</td><td>A new payee is queued behind the cooldown.</td></tr>
+    <tr><td><code>expiry</code></td><td>Instructions are current</td><td><code>validUntil</code> is in the past.</td></tr>
+    <tr><td><code>email-address</code></td><td>Email matches pinned instructions</td><td>The pasted email names an address that is not the pinned payee.</td></tr>
+    <tr><td><code>email-file</code></td><td>Email refers to your closing</td><td>Warning: the email mentions a different file number.</td></tr>
+    <tr><td><code>email-tone</code></td><td>No pressure tactics</td><td>Warning: phrases like "updated wire instructions", "new wallet" or "do not call".</td></tr>
+  </tbody>
+</table></div>
+
+<h3>pay(result, wallet, amount?)</h3>
+<p>Refuses unless <code>result.ok</code>. Approves USDC for PinnedPay if needed, simulates <code>pay(fileNo, docHash, amount)</code> so a mismatch surfaces as a readable revert instead of a spent transaction, then sends it. The contract checks the hash again on chain.</p>
+<pre data-title="pay.ts"><code><span class="k">const</span> v = <span class="k">await</span> pinwire.verify({ company: <span class="s">"brindlemoor"</span>, fileNo: <span class="s">"BT-2026-1182"</span>, pastedEmail });
+<span class="k">if</span> (!v.ok) <span class="k">throw new</span> Error(v.checks.filter((c) =&gt; c.status === <span class="s">"fail"</span>).map((c) =&gt; c.detail).join(<span class="s">"\n"</span>));
+<span class="k">const</span> receipt = <span class="k">await</span> pinwire.pay(v, buyerWallet);</code></pre>
+<h3>receipts(company, fileNo)</h3>
+<p>Reads the revision history of the file's entry in the <code>receipts</code> collection.</p>
+
+<h2>Networks</h2>
+<div class="tbl"><table>
+  <thead><tr><th>Arc network</th><th>Chain id</th><th>RPC</th></tr></thead>
+  <tbody>
+    <tr><td><code>arc-testnet</code></td><td>5042002</td><td><code>https://rpc.testnet.arc.io</code></td></tr>
+    <tr><td><code>arc-mainnet</code></td><td>5042</td><td><code>https://rpc.mainnet.arc.io</code></td></tr>
+  </tbody>
+</table></div>
+<p>USDC on Arc is <code>0x3600000000000000000000000000000000000000</code> with 6 decimals for ERC-20 amounts; it is also the gas token. <code>usdc.parse("7.00")</code> and <code>usdc.format(v)</code> convert.</p>
