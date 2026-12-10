@@ -19,5 +19,7 @@ function pinwireApi(): Plugin {
 export default defineConfig({
   plugins: [react(), pinwireApi()],
   server: { host: "127.0.0.1", port: 5180 },
-  define: { "process.env": {} },
+  // Browser deps read process.env; stub it for the client only. A top-level define also
+  // rewrites the SSR-loaded API module, which then sees an empty env and no keys.
+  environments: { client: { define: { "process.env": {} } } },
 });
