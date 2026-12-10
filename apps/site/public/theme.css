@@ -1,0 +1,87 @@
+/*
+  Pinwire theme: one monochrome palette, light and dark, for the landing, the docs and Verify.
+  <html data-theme="light|dark"> is set before first paint by theme.js (the visitor's choice, else
+  the system setting). The design kit derives every working colour (--bg, --ink, --line, buttons,
+  focus) from these --p-* values, so nothing else picks colours directly.
+  Status colours (--ok, --stop, --warn) are the only hues: a verdict must read at a glance.
+*/
+:root, html[data-theme="light"] {
+  color-scheme: light;
+  --p-bg: #fafafa; --p-surface: #f0f0f0; --p-ink: #0a0a0a; --p-muted: #666666;
+  --p-accent: #0a0a0a; --p-accent-ink: #fafafa; --p-action: #0a0a0a; --p-action-ink: #fafafa;
+  --p-inv-bg: #0a0a0a; --p-inv-surface: #161616; --p-inv-ink: #f5f5f5; --p-inv-muted: #9a9a9a;
+  --p-inv-accent: #f5f5f5; --p-inv-accent-ink: #0a0a0a; --p-inv-action: #f5f5f5; --p-inv-action-ink: #0a0a0a;
+  --raised: #ffffff;        /* cards and panels that sit on the page */
+  --sunk: #f3f3f3;          /* wells, table heads, the side rail */
+  --hair: #e2e2e2;          /* hairlines inside cards */
+  --ok: #1f6b3a; --ok-bg: #e7f2ea; --ok-line: #b9d6c2;
+  --stop: #b3261e; --stop-bg: #fbeceb; --stop-line: #efc2be;
+  --warn: #8a5a00; --warn-bg: #fbf2df; --warn-line: #ecd6a6;
+  --ok-ink: #164d2a; --stop-ink: #7d1a14; --warn-ink: #5c3c00;
+  --arc: #2257d6; --arc-bg: rgba(37, 99, 235, .1);
+  --ground-bg: #d6d6d6; --ground-surface: #e8e8e8; --ground-ink: #141414; --ground-muted: #555555; --ground-accent: #7a7a7a;
+}
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --p-bg: #050505; --p-surface: #111111; --p-ink: #f5f5f5; --p-muted: #8f8f8f;
+  --p-accent: #f5f5f5; --p-accent-ink: #0a0a0a; --p-action: #f5f5f5; --p-action-ink: #0a0a0a;
+  --p-inv-bg: #fafafa; --p-inv-surface: #eeeeee; --p-inv-ink: #0a0a0a; --p-inv-muted: #5c5c5c;
+  --p-inv-accent: #0a0a0a; --p-inv-accent-ink: #fafafa; --p-inv-action: #0a0a0a; --p-inv-action-ink: #fafafa;
+  --raised: #0f0f0f;
+  --sunk: #0b0b0b;
+  --hair: #1f1f1f;
+  --ok: #5fcf8a; --ok-bg: #0e2116; --ok-line: #1d4a2e;
+  --stop: #ff8a80; --stop-bg: #2a0f0d; --stop-line: #5c201b;
+  --warn: #e8b766; --warn-bg: #261c0b; --warn-line: #4f3a14;
+  --ok-ink: #a6e8bd; --stop-ink: #ffc2bb; --warn-ink: #f2d39a;
+  --arc: #8fb0ff; --arc-bg: rgba(110, 150, 255, .14);
+  /* product frames stay lit on a dark page, a grey that falls to the page at the foot */
+  --ground-bg: #bdbdbd; --ground-surface: #d4d4d4; --ground-ink: #141414; --ground-muted: #4a4a4a; --ground-accent: #6a6a6a;
+}
+:root {
+  --font-display: "Onest", system-ui, sans-serif;
+  --font-text: "Onest", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --display-weight: 500; --display-tracking: -0.035em; --display-tracking-xl: -0.045em;
+}
+html { transition: none; }
+html.theme-swap, html.theme-swap * { transition: background-color .2s var(--ease, ease), color .2s var(--ease, ease), border-color .2s var(--ease, ease) !important; }
+
+/* the toggle: a round icon button in the header, the same on every Pinwire page */
+.theme-toggle {
+  display: inline-grid; place-items: center; width: 40px; height: 40px; flex: none;
+  border-radius: 999px; border: 1px solid var(--line); background: color-mix(in oklab, var(--ink) 4%, var(--bg));
+  color: var(--ink); cursor: pointer; padding: 0;
+}
+.theme-toggle:hover { background: color-mix(in oklab, var(--ink) 9%, var(--bg)); }
+.theme-toggle:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.theme-toggle svg { width: 17px; height: 17px; }
+.theme-toggle .i-sun { display: none; }
+html[data-theme="dark"] .theme-toggle .i-sun { display: block; }
+html[data-theme="dark"] .theme-toggle .i-moon { display: none; }
+
+/* product fragments stay paper-white inside their lit frames in both themes (the frames are grey,
+   the UI inside reads as a real light app); the big app frame in #verify follows the page */
+html[data-theme="dark"] .stage {
+  --fx-bg: #ffffff; --fx-surface: #f4f4f4; --fx-ink: #141414; --fx-muted: #5f5f5f;
+  --fx-accent: #141414; --fx-accent-ink: #ffffff;
+}
+/* the closing slab: lit grey on a light page, a step above black on a dark one */
+html[data-theme="dark"] .footer--statement {
+  background: #0d0d0d; color: var(--p-ink);
+  --bg: #0d0d0d; --surface: #161616; --ink: var(--p-ink); --muted: var(--p-muted);
+  --action: var(--p-action); --action-ink: var(--p-action-ink); --accent: var(--p-ink);
+  --line: color-mix(in oklab, var(--p-ink) 12%, transparent); --line-strong: color-mix(in oklab, var(--p-ink) 22%, transparent);
+  border-top: 1px solid var(--line);
+}
+
+/* phones: the toggle stays in the closed header beside the primary button; the news pill keeps
+   its first clause only */
+@media (max-width: 1023px) {
+  .nav:not(.is-open) .nav__actions > .theme-toggle { display: inline-grid; width: 44px; height: 44px; }
+  .nav.is-open .nav__actions > .theme-toggle { order: 3; align-self: center; }
+}
+@media (max-width: 639px) {
+  .nav:not(.is-open) .nav__actions .btn--primary { display: none; }
+  .hero--centred .pill > .muted { display: none; }
+}
