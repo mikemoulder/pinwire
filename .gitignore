@@ -52,3 +52,7 @@ Thumbs.db
 
 # local agent tooling (skills, settings)
 .claude/
+
+# design checks: local working state and screenshots
+apps/*/.taste-skill/
+apps/*/shots/
