@@ -5,7 +5,7 @@
 export interface Instructions {
   /** schema tag, bumped on breaking changes */
   schema: "pinwire/instructions@1";
-  company: string;          // registry slug, e.g. "acme-title"
+  company: string;          // registry slug, e.g. "brindlemoor"
   fileNo: string;           // closing / invoice number
   property?: string;
   payer?: string;           // who is expected to pay, display only

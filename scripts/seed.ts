@@ -1,8 +1,8 @@
 // Seeds the demo world. Steps (run in order, each is idempotent-ish):
-//   npm run seed -- morse      create Acme Title's Morse publication + collections + staff cap
+//   npm run seed -- morse      create Brindlemoor Title's Morse publication + collections + staff cap
 //   npm run deploy             (Arc contracts, registry entry, verified flag)
 //   npm run seed -- identity   publish the identity doc linking Morse → Arc
-//   npm run seed -- closing    publish closing AT-2026-1182 to Walrus and pin it on Arc
+//   npm run seed -- closing    publish closing BT-2026-1182 to Walrus and pin it on Arc
 //   npm run seed -- emails     write the real and the scam email for the demo
 import { writeFileSync, mkdirSync } from "node:fs";
 import { Pinwire, morseContext, publisherSession, createCompanyPublication, issueStaffCap } from "@pinwire/sdk";
@@ -11,15 +11,15 @@ import { closingInstructions, demoEmails } from "./demo-data.js";
 
 const step = process.argv[2];
 const d = loadDep();
-d.companySlug ??= "acme-title";
-d.companyName ??= "Acme Title & Escrow (demo)";
-d.fileNo ??= "AT-2026-1182";
+d.companySlug ??= "brindlemoor";
+d.companyName ??= "Brindlemoor Title & Escrow";
+d.fileNo ??= "BT-2026-1182";
 
 if (step === "morse") {
   const ctx = morseContext(SUI_NET);
   const owner = publisherSession(ctx, sui.owner);
   if (!d.publicationId) {
-    d.morseSlug = `acme-title-${Date.now().toString(36)}`;
+    d.morseSlug = `brindlemoor-${Date.now().toString(36)}`;
     const pub = await createCompanyPublication(owner, d.companyName!, d.morseSlug);
     Object.assign(d, { publicationId: pub.publicationId, ownerCapId: pub.ownerCapId, ownerPublisherCapId: pub.publisherCapId });
     saveDep(d);

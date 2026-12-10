@@ -2,7 +2,7 @@
 pragma solidity ^0.8.28;
 
 /// @title PinwireRegistry
-/// @notice Maps a company slug (e.g. "acme-title") to its Arc admin key, its PinnedPay
+/// @notice Maps a company slug (e.g. "brindlemoor") to its Arc admin key, its PinnedPay
 ///         contract and its Morse publication on Sui/Walrus. Buyers resolve companies
 ///         here, never from anything inside an email.
 contract PinwireRegistry {

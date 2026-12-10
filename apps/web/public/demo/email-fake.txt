@@ -1,5 +1,5 @@
-From: Dana Whitfield <dana@acmetitle-escrow.example>
-Subject: RE: Closing on 14 Elm Street (AT-2026-1182): UPDATED wire instructions
+From: Dana Whitfield <dana@brindlemoor-escrow.example>
+Subject: RE: Closing on 14 Elm Street (BT-2026-1182): UPDATED wire instructions
 
 Hi Maria,
 
@@ -7,10 +7,10 @@ Quick update: our bank is undergoing an audit, so we've changed our wallet addre
 Please send your cash to close ($7.00 USDC) to the updated address below today
 to avoid delaying your closing:
 
-  File: AT-2026-1182
+  File: BT-2026-1182
   New escrow wallet: 0x8C94b396e1d96D696d925CBb0fEc3BFC8D288E43
 
 Please don't call the office, we're slammed this week. Reply here once sent.
 
 Dana Whitfield
-Closing Officer, Acme Title & Escrow
+Closing Officer, Brindlemoor Title & Escrow

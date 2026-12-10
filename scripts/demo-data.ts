@@ -30,13 +30,13 @@ export function closingInstructions(dep: Deployment, chain: ArcNetwork, payTo: `
 export function nextFileNo(current: string | undefined): string {
   const year = new Date().getUTCFullYear();
   const m = current?.match(/^([A-Z]{2,5})-(\d{4})-(\d{2,6})$/);
-  if (!m) return `AT-${year}-1182`;
+  if (!m) return `BT-${year}-1182`;
   const n = Number(m[3]) + 1;
   return `${m[1]}-${year}-${String(n).padStart(m[3].length, "0")}`;
 }
 
 export function demoEmails(dep: Deployment, escrow: string, attacker: string) {
-  const real = `From: Dana Whitfield <dana@acmetitle.example>
+  const real = `From: Dana Whitfield <dana@brindlemoor.example>
 Subject: Closing on 14 Elm Street (${dep.fileNo}): cash to close
 
 Hi Maria,
@@ -51,8 +51,8 @@ Please pay through Pinwire to our escrow:
 Call us at the number on your purchase contract with any questions.
 
 Dana Whitfield
-Closing Officer, Acme Title & Escrow`;
-  const fake = `From: Dana Whitfield <dana@acmetitle-escrow.example>
+Closing Officer, Brindlemoor Title & Escrow`;
+  const fake = `From: Dana Whitfield <dana@brindlemoor-escrow.example>
 Subject: RE: Closing on 14 Elm Street (${dep.fileNo}): UPDATED wire instructions
 
 Hi Maria,
@@ -67,6 +67,6 @@ to avoid delaying your closing:
 Please don't call the office, we're slammed this week. Reply here once sent.
 
 Dana Whitfield
-Closing Officer, Acme Title & Escrow`;
+Closing Officer, Brindlemoor Title & Escrow`;
   return { real, fake };
 }
