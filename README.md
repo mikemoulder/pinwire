@@ -48,6 +48,8 @@ The buyer's EIP-3009 signature includes the fingerprint of the exact bytes they 
 
 **Morse note for the team.** Any PublisherCap holder can append revisions to a publication. Pinwire treats that as an attack, not a bug: the `author` check pins down the exact cap per revision and the Arc fingerprint means an unauthorised revision can never be paid.
 
+The SDK is packaged for npm as `@pinwire/sdk`; usage for a company integrating it is in [packages/sdk/README.md](packages/sdk/README.md).
+
 ## How it works
 
 ```text

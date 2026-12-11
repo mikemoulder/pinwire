@@ -22,7 +22,7 @@ export type ArcNetwork = "arc-testnet" | "arc-mainnet";
 
 export const ARC_USDC = "0x3600000000000000000000000000000000000000" as const;
 
-export const arcTestnet = defineChain({
+export const arcTestnet: Chain = defineChain({
   id: 5042002,
   name: "Arc Testnet",
   nativeCurrency: { name: "USDC", symbol: "USDC", decimals: 18 },
@@ -31,7 +31,7 @@ export const arcTestnet = defineChain({
   testnet: true,
 });
 
-export const arcMainnet = defineChain({
+export const arcMainnet: Chain = defineChain({
   id: 5042,
   name: "Arc",
   nativeCurrency: { name: "USDC", symbol: "USDC", decimals: 18 },

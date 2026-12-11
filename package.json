@@ -23,7 +23,8 @@
     "test:sdk": "npm test -w @pinwire/sdk",
     "e2e": "tsx scripts/e2e.ts",
     "check": "tsx scripts/check-file.ts",
-    "fund": "tsx scripts/fund.ts"
+    "fund": "tsx scripts/fund.ts",
+    "pack:sdk": "node packages/sdk/scripts/pack.mjs"
   },
   "devDependencies": {
     "@circle-fin/adapter-viem-v2": "^1.20.5",
