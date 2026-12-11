@@ -3,6 +3,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { arcExplorerTx, suiExplorerTx, usdc, type VerifyResult } from "pinwire-sdk";
 import { api, followUrl, loadConfig, pinwireFor, short, type Config } from "../shared/lib";
 import * as I from "../shared/icons";
+import { Books } from "./Books";
 
 type Kind = "routine" | "attack" | "defence";
 interface Action {
@@ -49,6 +50,8 @@ export function Console() {
   const [log, setLog] = useState<LogLine[]>([]);
   const [bal, setBal] = useState<Record<string, string>>({});
   const [now, setNow] = useState(Date.now());
+  const [tab, setTab] = useState<"file" | "books">(() => (location.hash === "#books" ? "books" : "file"));
+  const show = (t: "file" | "books") => (setTab(t), history.replaceState(null, "", t === "books" ? "#books" : location.pathname));
 
   useEffect(() => {
     loadConfig().then(setCfg);
@@ -133,7 +136,14 @@ export function Console() {
         <span className={`bm-mode ${cfg.live ? "is-live" : ""}`}>{cfg.live ? "Signed in on the office machine" : "Read only: actions run on the office machine"}</span>
       </header>
 
-      <main className="bm-main">
+      <nav className="bm-tabs" aria-label="Console views">
+        <button className={tab === "file" ? "is-on" : ""} onClick={() => show("file")}>Current closing <code>{cfg.fileNo}</code></button>
+        <button className={tab === "books" ? "is-on" : ""} onClick={() => show("books")}>All closings</button>
+      </nav>
+
+      {tab === "books" && <Books cfg={cfg} onOpen={(fileNo) => (setCfg({ ...cfg, fileNo }), setV(null), show("file"))} />}
+
+      <main className="bm-main" hidden={tab !== "file"}>
         <div className="bm-file">
           <div className="bm-file__head">
             <div>
