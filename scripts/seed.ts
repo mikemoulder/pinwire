@@ -62,7 +62,8 @@ if (step === "morse") {
   });
   console.log("closing", json({ morse: r.morse, arcTx: r.arc.hash }));
 } else if (step === "emails") {
-  const { real, fake } = demoEmails(d, evm.escrow.address, evm.attacker.address);
+  // templates: each page fills {{FILE}} with the invoice it shows, so one pair serves the whole pool
+  const { real, fake } = demoEmails({ ...d, fileNo: "{{FILE}}" }, evm.escrow.address, evm.attacker.address);
   for (const app of ["site", "brindlemoor"]) {
     const dir = `${ROOT}apps/${app}/public/demo${SUI_NET === "mainnet" ? "/mainnet" : ""}`;
     mkdirSync(dir, { recursive: true });

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Check, VerifyResult } from "pinwire-sdk";
-import { api, followUrl, loadConfig, pinwireFor, type Config } from "../shared/lib";
+import { api, fillEmail, followUrl, loadConfig, pinwireFor, type Config } from "../shared/lib";
 import * as I from "../shared/icons";
 
 // Brindlemoor's "Pay an invoice" page: what a client sees when they pay. It reads like any
@@ -437,8 +437,8 @@ function EmailCheck({ cfg, fileNo }: { cfg: Config; fileNo: string }) {
       const [real, fake] = await Promise.all(["real", "fake"].map((w) => fetch(`/demo/email-${w}.txt`).then((r) => (r.ok ? r.text() : Promise.reject()))));
       return { real, fake };
     };
-    (cfg.live ? local() : hosted()).then(setSamples).catch(() => {});
-  }, [cfg]);
+    (cfg.live ? local() : hosted()).then((x) => setSamples({ real: fillEmail(x.real, fileNo), fake: fillEmail(x.fake, fileNo) })).catch(() => {});
+  }, [cfg, fileNo]);
 
   async function check() {
     setBusy(true);

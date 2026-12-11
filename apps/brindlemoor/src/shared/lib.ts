@@ -10,17 +10,33 @@ export interface Config {
   payContract: `0x${string}`;
   publicationId: string;
   roles?: Record<string, string>;
+  /** demo invoices opened ahead of time; fileNo is the first one still unpaid */
+  demoFiles?: string[];
   /** true only on the local dev server, where the API holds the keys */
   live: boolean;
 }
 
-/** Dev: the API reports the current file. Built site: the committed deployment file. */
+/**
+ * Dev: the API reports the current file. Built site: the committed deployment file. Either
+ * way, when a demo pool exists the current file is the first pool invoice nobody has paid,
+ * so a visitor never lands on an invoice the previous visitor already settled.
+ */
 export async function loadConfig(): Promise<Config> {
+  const c = await baseConfig();
+  if (!c.demoFiles?.length) return c;
+  const open = await pinwireFor(c).firstOpen(c.company, c.demoFiles).catch(() => null);
+  return open ? { ...c, fileNo: open } : c;
+}
+
+/** The sample emails are templates: {{FILE}} becomes the invoice the visitor is looking at. */
+export const fillEmail = (t: string, fileNo: string) => t.replaceAll("{{FILE}}", fileNo);
+
+async function baseConfig(): Promise<Config> {
   try {
     const r = await fetch("/api/config");
     if (r.ok && (r.headers.get("content-type") ?? "").includes("json")) {
       const c = await r.json();
-      return { sui: c.suiNetwork, arc: c.arcNetwork, registry: c.registry, company: c.company, fileNo: c.fileNo, payContract: c.payContract, publicationId: c.publicationId, roles: c.roles, live: true };
+      return { sui: c.suiNetwork, arc: c.arcNetwork, registry: c.registry, company: c.company, fileNo: c.fileNo, payContract: c.payContract, publicationId: c.publicationId, roles: c.roles, demoFiles: c.demoFiles, live: true };
     }
   } catch {
     /* static build */
@@ -34,6 +50,7 @@ export async function loadConfig(): Promise<Config> {
     payContract: dep.payContract as `0x${string}`,
     publicationId: dep.publicationId,
     roles: dep.escrow ? { escrow: dep.escrow } : undefined,
+    demoFiles: (dep as { demoFiles?: string[] }).demoFiles,
     live: false,
   };
 }

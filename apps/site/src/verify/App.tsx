@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createWalletClient, custom } from "viem";
 import { aggregatorUrl, arcExplorerAddress, arcExplorerTx, usdc, type Check, type VerifyResult } from "pinwire-sdk";
-import { MAINNET, config, demoWalletAvailable, otherNetworkHref, follows, pinwire, short, usd, type Followed } from "./lib";
+import { MAINNET, config, demoFile, demoWalletAvailable, otherNetworkHref, follows, pinwire, short, usd, type Followed } from "./lib";
 import * as I from "./icons";
 import { FundPanel } from "./Fund";
 
@@ -20,11 +20,16 @@ export function App() {
   useEffect(() => {
     const q = new URLSearchParams(location.search);
     const company = q.get("company")?.trim().toLowerCase();
-    const fileNo = q.get("file")?.trim().toUpperCase();
-    if (company && fileNo) {
+    const asked = q.get("file")?.trim().toUpperCase();
+    // ?file=demo asks for whichever demo invoice is still open
+    const open = (fileNo: string) => {
       const already = follows.all().find((x) => x.company === company && x.fileNo === fileNo);
       if (already) setSelected(keyOf(already));
-      else setInvite({ company, fileNo });
+      else setInvite({ company: company!, fileNo });
+    };
+    if (company && asked) {
+      if (asked === "DEMO") void demoFile().then(open);
+      else open(asked);
       history.replaceState(null, "", MAINNET ? `${location.pathname}?net=mainnet` : location.pathname);
     }
     demoWalletAvailable().then((ok) => setDemoWallet(ok && !MAINNET)); // the dev wallet holds testnet keys only
@@ -121,6 +126,8 @@ function FollowScreen({
 }) {
   const [company, setCompany] = useState(invite?.company ?? "");
   const [fileNo, setFileNo] = useState(invite?.fileNo ?? "");
+  const [demo, setDemo] = useState(config.demo.fileNo);
+  useEffect(() => void demoFile().then(setDemo), []);
   const [state, setState] = useState<{ kind: "idle" | "checking" } | { kind: "error"; msg: string } | { kind: "found"; name: string; verified: boolean }>({ kind: "idle" });
 
   const look = useCallback(async (slug: string) => {
@@ -192,7 +199,7 @@ function FollowScreen({
         </div>
         {!invite && (
           <p className="vf-hint">
-            Trying the demo? Follow <code>{config.demo.company}</code> file <code>{config.demo.fileNo}</code>.
+            Trying the demo? Follow <code>{config.demo.company}</code> file <code>{demo}</code>.
           </p>
         )}
       </form>
@@ -268,7 +275,8 @@ function FileScreen({
     } catch {
       /* static site */
     }
-    const t: string = text ?? (await fetch(`/demo/${MAINNET ? "mainnet/" : ""}email-${which}.txt`).then((r) => (r.ok ? r.text() : "")));
+    const tpl: string = text ?? (await fetch(`/demo/${MAINNET ? "mainnet/" : ""}email-${which}.txt`).then((r) => (r.ok ? r.text() : "")));
+    const t = tpl.replaceAll("{{FILE}}", f.fileNo); // the samples are templates for any demo invoice
     setEmail(t);
     run(t);
   };
@@ -281,7 +289,7 @@ function FileScreen({
         const r = await fetch("/api/demo/pay", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ pastedEmail: checked ?? undefined }),
+          body: JSON.stringify({ fileNo: f.fileNo, pastedEmail: checked ?? undefined }),
         }).then((x) => x.json());
         if (r.error) throw new Error(r.error);
         if (r.refused) throw new Error((r.checks as Check[]).map((c) => c.detail).join(" "));

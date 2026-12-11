@@ -214,6 +214,19 @@ export class Pinwire {
     return summarize(slug, inputs, now, Math.round(performance.now() - t0));
   }
 
+  /**
+   * The first of `fileNos` that is pinned, unpaid and safe to pay (not closed, frozen or
+   * mid payee change), or null. Lets a demo or a pay page hand each visitor a fresh invoice
+   * from a pool opened ahead of time, instead of one a previous visitor already paid.
+   */
+  async firstOpen(slug: string, fileNos: string[]): Promise<string | null> {
+    if (!fileNos.length) return null;
+    const company = await this.follow(slug);
+    const pins = await Promise.all(fileNos.map((f) => getPin(this.arc, company.payContract, f).catch(() => null)));
+    const i = pins.findIndex((p) => !!p?.active.exists && p.active.paid === 0n && !p.active.closed && !p.active.frozen && !p.pending.exists);
+    return i < 0 ? null : fileNos[i];
+  }
+
   // ── payer API ──────────────────────────────────────────────────────────────
 
   /**

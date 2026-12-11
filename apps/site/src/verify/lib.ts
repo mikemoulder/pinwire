@@ -11,12 +11,23 @@ export const config = {
   sui: (MAINNET ? "mainnet" : "testnet") as SuiNetwork,
   arc: (MAINNET ? "arc-mainnet" : "arc-testnet") as ArcNetwork,
   registry: dep.registry as `0x${string}`,
-  demo: { company: dep.companySlug, fileNo: dep.fileNo },
+  demo: { company: dep.companySlug, fileNo: dep.fileNo, pool: ((dep as { demoFiles?: string[] }).demoFiles ?? []) as string[] },
 };
 /** The same page on the other network. */
 export const otherNetworkHref = MAINNET ? "/verify/" : "/verify/?net=mainnet";
 
 export const pinwire = new Pinwire({ sui: config.sui, arc: config.arc, registry: config.registry });
+
+/**
+ * The demo invoice to offer: the first one in the pool nobody has paid yet, so a judge never
+ * lands on an invoice the previous judge settled. Without a pool, the deployment's own file.
+ */
+let demoPick: Promise<string> | null = null;
+export const demoFile = () =>
+  (demoPick ??= pinwire
+    .firstOpen(config.demo.company, config.demo.pool)
+    .then((f) => f ?? config.demo.fileNo)
+    .catch(() => config.demo.fileNo));
 
 // The files a buyer follows live on their own device. This list is the trust anchor:
 // it is written only from a QR code or the buyer's own typing, never from an email.

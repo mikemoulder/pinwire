@@ -63,6 +63,7 @@ const routes: Record<string, (body: any) => Promise<unknown>> = {
       registry: dep.registry,
       company: dep.companySlug,
       fileNo: dep.fileNo,
+      demoFiles: dep.demoFiles,
       payContract: dep.payContract,
       publicationId: dep.publicationId,
       roles: {
@@ -224,7 +225,8 @@ const routes: Record<string, (body: any) => Promise<unknown>> = {
   },
 
   // The two emails for the current closing (the real one and the forged one)
-  "GET /api/demo/emails": async () => demoEmails(d(), evm.escrow.address, evm.attacker.address),
+  // templates: the page fills {{FILE}} with the invoice it shows (see fillEmail)
+  "GET /api/demo/emails": async () => demoEmails({ ...d(), fileNo: "{{FILE}}" }, evm.escrow.address, evm.attacker.address),
 
   // Funding the demo buyer wallet on Arc from USDC it holds on other chains (CCTP + Circle's
   // forwarder). The same SDK plan Verify runs in the browser for a connected wallet; here the
