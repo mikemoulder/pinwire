@@ -61,7 +61,7 @@ if (step === "morse") {
 } else if (step === "emails") {
   const { real, fake } = demoEmails(d, evm.escrow.address, evm.attacker.address);
   for (const app of ["site", "brindlemoor"]) {
-    const dir = `${ROOT}apps/${app}/public/demo`;
+    const dir = `${ROOT}apps/${app}/public/demo${SUI_NET === "mainnet" ? "/mainnet" : ""}`;
     mkdirSync(dir, { recursive: true });
     writeFileSync(`${dir}/email-real.txt`, real);
     writeFileSync(`${dir}/email-fake.txt`, fake);

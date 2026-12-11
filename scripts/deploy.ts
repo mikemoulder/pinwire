@@ -41,11 +41,13 @@ if (!d.payContract || upgrade) {
     console.log("registry now points at", d.payContract, "(verification dropped until re-verified)");
   }
 }
-// the guardian signs freezes and vetoes, so it needs a little USDC for gas
+// the guardian signs freezes and vetoes, so it needs a little USDC for gas (a freeze costs
+// about 0.002 USDC on mainnet, where the money is real, so it gets 0.1 there)
+const guardianTopUp = ARC_NET === "arc-mainnet" ? 100_000_000_000_000_000n : 500_000_000_000_000_000n;
 const guardianGas = await pc.getBalance({ address: evm.guardian.address });
-if (guardianGas < 200_000_000_000_000_000n) {
-  await wait(await title.sendTransaction({ to: evm.guardian.address, value: 500_000_000_000_000_000n }));
-  console.log("sent 0.5 USDC of gas to the guardian");
+if (guardianGas < guardianTopUp / 2n) {
+  await wait(await title.sendTransaction({ to: evm.guardian.address, value: guardianTopUp }));
+  console.log(`sent ${Number(guardianTopUp) / 1e18} USDC of gas to the guardian`);
 }
 try {
   await wait(await title.writeContract({ address: d.registry!, abi: PinwireRegistryAbi, functionName: "register", args: [d.companySlug!, d.morseSlug!, d.publicationId!, d.payContract!] }));

@@ -25,9 +25,12 @@ function findRoot(): string {
   throw new Error("pinwire: repo root (package.json with workspaces) not found");
 }
 export const ROOT = findRoot();
-loadEnv({ path: `${ROOT}.env`, quiet: true });
+// ENV_FILE=.env.mainnet runs any script against the mainnet keys and deployments/<network>.json
+export const ENV_FILE = process.env.ENV_FILE ?? ".env";
+if (!/^\.env(\.[a-z]+)?$/.test(ENV_FILE)) throw new Error("pinwire: ENV_FILE must be .env or .env.<name>");
+loadEnv({ path: `${ROOT}${ENV_FILE}`, quiet: true });
 for (const k of ["SUI_OWNER_KEY", "SUI_STAFF_KEY", "ARC_OPERATOR_KEY", "ARC_BUYER_KEY"]) {
-  if (!process.env[k]) throw new Error(`pinwire: ${k} missing from ${ROOT}.env (run npm run keygen)`);
+  if (!process.env[k]) throw new Error(`pinwire: ${k} missing from ${ROOT}${ENV_FILE} (run npm run keygen)`);
 }
 export const env = process.env as Record<string, string>;
 export const SUI_NET = (env.SUI_NETWORK ?? "testnet") as SuiNetwork;
