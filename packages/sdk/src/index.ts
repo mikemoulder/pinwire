@@ -35,6 +35,7 @@ import {
 } from "./arc.js";
 import { canonicalJson, encodeInstructions, type EmailFindings, type Instructions } from "./instructions.js";
 import { blockRate, buildReceipt, locatePayment } from "./receipts.js";
+import { summarize, type CompanyOverview } from "./overview.js";
 import { evaluate, reconcile, short, type Audit, type Check, type IdentityDoc, type ReceiptDoc, type Snapshot } from "./evaluate.js";
 
 export * from "./instructions.js";
@@ -44,6 +45,7 @@ export * from "./abi.js";
 export * from "./evaluate.js";
 export * from "./receipts.js";
 export * from "./funding.js";
+export * from "./overview.js";
 
 export interface PinwireConfig {
   sui: SuiNetwork;
@@ -183,6 +185,33 @@ export class Pinwire {
       }
     }
     return issued;
+  }
+
+  /**
+   * The company view: every invoice the company published on Walrus, each reconciled against
+   * its pin and journal on Arc (see overview.ts). Read-only and keyless, like verify(): a
+   * company's dashboard, an auditor or a lender gets the same picture from public data.
+   */
+  async overview(slug: string, now = new Date()): Promise<CompanyOverview> {
+    const t0 = performance.now();
+    const company = await this.follow(slug);
+    const pub = company.morsePublication;
+    const [files, receiptNames] = await Promise.all([
+      listEntryNames(this.morse, pub, COLLECTIONS.closings),
+      listEntryNames(this.morse, pub, COLLECTIONS.receipts),
+    ]);
+    const withReceipts = new Set(receiptNames);
+    const inputs = await Promise.all(
+      files.map(async (fileNo) => {
+        const [pin, journal, entry] = await Promise.all([
+          getPin(this.arc, company.payContract, fileNo).catch(() => null),
+          getJournal(this.arc, company.payContract, fileNo).catch(() => [] as JournalEntry[]),
+          withReceipts.has(fileNo) ? findEntry(this.morse, pub, COLLECTIONS.receipts, fileNo) : Promise.resolve(null),
+        ]);
+        return { fileNo, onWalrus: true, pin, journal, receipts: entry?.revisions.length ?? 0 };
+      }),
+    );
+    return summarize(slug, inputs, now, Math.round(performance.now() - t0));
   }
 
   // ── payer API ──────────────────────────────────────────────────────────────
