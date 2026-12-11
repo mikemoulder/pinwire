@@ -74,6 +74,16 @@ export function Pay() {
     setStep({ kind: "find", busy: true });
     try {
       const r = await pinwireFor(c).verify({ company: c.company, fileNo: no.trim().toUpperCase() });
+      if (!r.instructions) {
+        // a lookup that never reached the records is not "no such invoice": say what failed
+        const bad = r.checks.find((x) => x.status === "fail" && x.id !== "found");
+        const reached = !bad || !/fetch|network|timeout|failed to|reach|load/i.test(bad.detail ?? "");
+        console.warn("invoice lookup", r.checks.map((x) => `${x.id}:${x.status} ${x.detail ?? ""}`).join("\n"));
+        if (!reached) {
+          setStep({ kind: "find", error: `We couldn't reach our payment records just now. Please try again. (${bad!.label}: ${bad!.detail})` });
+          return;
+        }
+      }
       if (!r.instructions || lastName(r.instructions.payer) !== lastName(who)) {
         setStep({ kind: "find", error: "We couldn't find an invoice with that number and last name. Check the invoice we sent you, or call us." });
         return;
