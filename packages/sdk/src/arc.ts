@@ -62,7 +62,7 @@ export interface ArcCtx {
 
 export function arcContext(network: ArcNetwork, registry: `0x${string}`, rpcUrl?: string): ArcCtx {
   const chain = chainFor(network);
-  return { network, chain, registry, public: createPublicClient({ chain, transport: http(rpcUrl) }) as PublicClient };
+  return { network, chain, registry, public: createPublicClient({ chain, transport: http(rpcUrl, { retryCount: 4, retryDelay: 250 }) }) as PublicClient };
 }
 
 export type ArcWallet = WalletClient<Transport, Chain, Account>;
@@ -83,6 +83,16 @@ export interface Company {
   registeredAt: bigint;
 }
 
+/** The custom error a contract reverted with, if the failure was a revert at all. */
+export function revertName(e: unknown): string | undefined {
+  let cur = e as { cause?: unknown; data?: { errorName?: string }; name?: string } | undefined;
+  for (let i = 0; cur && i < 6; i++) {
+    if (cur.data?.errorName) return cur.data.errorName;
+    cur = cur.cause as typeof cur;
+  }
+  return undefined;
+}
+
 export async function getCompany(ctx: ArcCtx, slug: string): Promise<Company | null> {
   try {
     const c = (await ctx.public.readContract({
@@ -92,8 +102,11 @@ export async function getCompany(ctx: ArcCtx, slug: string): Promise<Company | n
       args: [slug],
     })) as Omit<Company, "slug">;
     return { slug, ...c };
-  } catch {
-    return null; // UnknownCompany
+  } catch (e) {
+    // only the registry's own answer means "not registered"; a dropped or refused RPC call must
+    // not tell a client that a genuine company is unknown (found under load in the live eval)
+    if (revertName(e) === "UnknownCompany") return null;
+    throw e;
   }
 }
 
@@ -294,6 +307,33 @@ export async function signPayment(
   return { ...a, auth: { from: w.account.address, validAfter: 0n, validBefore, salt, v, r, s } };
 }
 
+/**
+ * Thrown when a payment was broadcast but its confirmation could not be read. The money may
+ * well have moved: callers must show "submitted, confirming" with the hash, and must never
+ * offer to pay again on this error (a fresh signature would be a second payment).
+ */
+export class PaymentUnconfirmedError extends Error {
+  constructor(readonly hash: `0x${string}`, cause: unknown) {
+    super(`Payment ${hash} was sent but its confirmation could not be read yet. Check it before paying again.`);
+    this.name = "PaymentUnconfirmedError";
+    (this as { cause?: unknown }).cause = cause;
+  }
+}
+
+/** Wait for a broadcast transaction, riding out refused or dropped RPC reads. */
+async function confirm(ctx: ArcCtx, hash: `0x${string}`, attempts = 5) {
+  let last: unknown;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      return await ctx.public.waitForTransactionReceipt({ hash, pollingInterval: 200, timeout: 60_000 });
+    } catch (e) {
+      last = e;
+      await new Promise((r) => setTimeout(r, 500 * 2 ** i));
+    }
+  }
+  throw new PaymentUnconfirmedError(hash, last);
+}
+
 /** Anyone submits the buyer's signature: the buyer, or the title company as a relayer. */
 export async function submitSignedPayment(ctx: ArcCtx, relayer: ArcWallet, p: SignedPayment) {
   const { request } = await ctx.public.simulateContract({
@@ -305,7 +345,7 @@ export async function submitSignedPayment(ctx: ArcCtx, relayer: ArcWallet, p: Si
   });
   const t0 = performance.now();
   const hash = await relayer.writeContract(request as never);
-  const receipt = await ctx.public.waitForTransactionReceipt({ hash, pollingInterval: 200 });
+  const receipt = await confirm(ctx, hash);
   const settledMs = Math.round(performance.now() - t0);
   if (receipt.status !== "success") throw new Error(`payWithAuthorization reverted: ${hash}`);
   return { hash, receipt, settledMs };
@@ -338,7 +378,7 @@ export async function payOnArc(
   });
   const t0 = performance.now();
   const hash = await w.writeContract(request as never);
-  const receipt = await ctx.public.waitForTransactionReceipt({ hash, pollingInterval: 200 });
+  const receipt = await confirm(ctx, hash);
   const settledMs = Math.round(performance.now() - t0);
   if (receipt.status !== "success") throw new Error(`pay reverted: ${hash}`);
   return { hash, receipt, settledMs };
