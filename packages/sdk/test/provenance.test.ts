@@ -1,6 +1,6 @@
 // readHistory() and publishProvenance() with a fake Sui indexer and a fake Morse reader: the
 // cap that signed a revision decides, not the caps its author happens to hold today.
-// Run: npm test -w @pinwire/sdk
+// Run: npm test -w pinwire-sdk
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readHistory, publishProvenance, type MorseCtx } from "../src/index.js";

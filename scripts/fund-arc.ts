@@ -1,7 +1,7 @@
 // Spread faucet USDC from the operator wallet to the title and buyer wallets.
 // FUND_FROM=escrow sends from the demo escrow instead, recycling past demo payments to the buyer.
 import { createPublicClient, createWalletClient, http, parseUnits } from "viem";
-import { ARC_USDC, erc20Abi, chainFor } from "@pinwire/sdk";
+import { ARC_USDC, erc20Abi, chainFor } from "pinwire-sdk";
 import { evm, ARC_NET } from "./env.js";
 
 const chain = chainFor(ARC_NET);

@@ -20,7 +20,7 @@
     "recycle": "FUND_FROM=escrow tsx scripts/fund-arc.ts 0",
     "deploy:pages": "bash scripts/deploy-pages.sh",
     "receipts": "tsx scripts/receipts.ts",
-    "test:sdk": "npm test -w @pinwire/sdk",
+    "test:sdk": "npm test -w pinwire-sdk",
     "e2e": "tsx scripts/e2e.ts",
     "check": "tsx scripts/check-file.ts",
     "fund": "tsx scripts/fund.ts",

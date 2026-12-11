@@ -8,7 +8,7 @@
 //                                            (sets up a source for a demo; Arc gas is USDC)
 import { BridgeKit } from "@circle-fin/bridge-kit";
 import { createViemAdapterFromPrivateKey } from "@circle-fin/adapter-viem-v2";
-import { planFunding, quoteFunding, bridgeRequest, bridgeSteps, waitForArrival, usdcBalance, usdc, ARC_BRIDGE_CHAIN, SOURCE_CHAINS } from "@pinwire/sdk";
+import { planFunding, quoteFunding, bridgeRequest, bridgeSteps, waitForArrival, usdcBalance, usdc, ARC_BRIDGE_CHAIN, SOURCE_CHAINS } from "pinwire-sdk";
 import { ARC_NET, env, evm, loadDep, pinwire } from "./env.js";
 
 const args = process.argv.slice(2);

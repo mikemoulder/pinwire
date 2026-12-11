@@ -13,7 +13,7 @@
     "@circle-fin/adapter-viem-v2": "^1.20.5",
     "@circle-fin/bridge-kit": "^1.17.5",
     "@circle-fin/onramp-kit": "^1.0.12",
-    "@pinwire/sdk": "*",
+    "pinwire-sdk": "*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "viem": "^2.58.10"

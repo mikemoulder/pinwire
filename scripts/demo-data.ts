@@ -1,6 +1,6 @@
 // The demo closing and the two emails a buyer receives about it. One source for the seed
 // script and the local console API, so a fresh closing and its emails always agree.
-import type { Instructions, ArcNetwork } from "@pinwire/sdk";
+import type { Instructions, ArcNetwork } from "pinwire-sdk";
 import type { Deployment } from "./env.js";
 
 export const DEMO_AMOUNT = process.env.DEMO_AMOUNT ?? "7.00";

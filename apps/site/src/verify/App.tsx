@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createWalletClient, custom } from "viem";
-import { aggregatorUrl, arcExplorerAddress, arcExplorerTx, usdc, type Check, type VerifyResult } from "@pinwire/sdk";
+import { aggregatorUrl, arcExplorerAddress, arcExplorerTx, usdc, type Check, type VerifyResult } from "pinwire-sdk";
 import { MAINNET, config, demoWalletAvailable, otherNetworkHref, follows, pinwire, short, usd, type Followed } from "./lib";
 import * as I from "./icons";
 import { FundPanel } from "./Fund";

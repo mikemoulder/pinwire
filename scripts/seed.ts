@@ -5,7 +5,7 @@
 //   npm run seed -- closing    publish closing BT-2026-1182 to Walrus and pin it on Arc
 //   npm run seed -- emails     write the real and the scam email for the demo
 import { writeFileSync, mkdirSync } from "node:fs";
-import { Pinwire, morseContext, publisherSession, createCompanyPublication, issueStaffCap } from "@pinwire/sdk";
+import { Pinwire, morseContext, publisherSession, createCompanyPublication, issueStaffCap } from "pinwire-sdk";
 import { sui, evm, SUI_NET, ARC_NET, ROOT, loadDep, saveDep, wallet, json } from "./env.js";
 import { closingInstructions, demoEmails } from "./demo-data.js";
 

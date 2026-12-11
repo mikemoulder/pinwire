@@ -1,4 +1,4 @@
-// @pinwire/sdk: publish payment instructions to Walrus (Morse) + pin their fingerprint on
+// pinwire-sdk: publish payment instructions to Walrus (Morse) + pin their fingerprint on
 // Arc; verify and pay against them. Two chains must agree before money moves.
 import type { Signer } from "@mysten/sui/cryptography";
 import {

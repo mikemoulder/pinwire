@@ -1,7 +1,7 @@
 // Balances of every wallet on both chains.
 import { SuiGrpcClient } from "@mysten/sui/grpc";
 import { createPublicClient, http, formatUnits } from "viem";
-import { arcTestnet, arcMainnet, ARC_USDC, erc20Abi } from "@pinwire/sdk";
+import { arcTestnet, arcMainnet, ARC_USDC, erc20Abi } from "pinwire-sdk";
 import { sui, evm, SUI_NET, ARC_NET } from "./env.js";
 
 const WAL_TYPE: Record<string, string> = {

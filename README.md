@@ -16,7 +16,7 @@ That scam cost US home buyers $173.6M in 2024 and $275.1M in 2025 (FBI IC3). Sta
 
 ## What we built
 
-1. **An SDK any company can drop in** (`@pinwire/sdk`). The company publishes each invoice's payment instructions to Walrus through Morse, and pins the document's sha256 fingerprint and payee on Arc in its own `PinnedPay` contract.
+1. **An SDK any company can drop in** (`pinwire-sdk`). The company publishes each invoice's payment instructions to Walrus through Morse, and pins the document's sha256 fingerprint and payee on Arc in its own `PinnedPay` contract.
 2. **A normal invoice page for clients who have never touched crypto** ([Brindlemoor /pay](https://brindlemoor.pages.dev/pay/)). The client looks up the invoice by number and last name. The page runs the Pinwire checks, then lets them pay by card or Apple Pay through Circle's checkout. A pasted email can be checked against the invoice ("This email did not come from us").
 3. **Pinwire Verify** ([pinwire.pages.dev/verify](https://pinwire.pages.dev/verify/?company=brindlemoor&file=BT-2026-1184)): the independent checker on Pinwire's own domain, showing every check, for clients who want to see the evidence or pay from their own wallet.
 4. **A staff console** that runs the attacks live: a stolen staff key, a stolen admin key, a forged receipt, a payee change, a takeover attempt.
@@ -48,7 +48,7 @@ The buyer's EIP-3009 signature includes the fingerprint of the exact bytes they 
 
 **Morse note for the team.** Any PublisherCap holder can append revisions to a publication. Pinwire treats that as an attack, not a bug: the `author` check pins down the exact cap per revision and the Arc fingerprint means an unauthorised revision can never be paid.
 
-The SDK is packaged for npm as `@pinwire/sdk`; usage for a company integrating it is in [packages/sdk/README.md](packages/sdk/README.md).
+The SDK is packaged for npm as `pinwire-sdk`; usage for a company integrating it is in [packages/sdk/README.md](packages/sdk/README.md).
 
 ## How it works
 

@@ -1,5 +1,5 @@
 {
-  "name": "@pinwire/sdk",
+  "name": "pinwire-sdk",
   "version": "0.1.0",
   "description": "Pin payment instructions to Walrus (via Morse) and enforce them on Arc.",
   "type": "module",

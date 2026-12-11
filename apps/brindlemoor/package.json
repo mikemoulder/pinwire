@@ -9,7 +9,7 @@
   },
   "dependencies": {
     "@circle-fin/onramp-kit": "^1.0.12",
-    "@pinwire/sdk": "*",
+    "pinwire-sdk": "*",
     "qrcode.react": "^4.2.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

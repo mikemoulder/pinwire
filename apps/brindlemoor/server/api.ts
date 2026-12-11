@@ -18,7 +18,7 @@ import {
   bridgeSteps,
   type Instructions,
   type ReceiptDoc,
-} from "@pinwire/sdk";
+} from "pinwire-sdk";
 import { sui, evm, SUI_NET, ARC_NET, loadDep, saveDep, wallet, json } from "../../../scripts/env.js";
 import { closingInstructions, demoEmails, nextFileNo } from "../../../scripts/demo-data.js";
 

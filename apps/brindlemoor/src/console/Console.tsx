@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import { arcExplorerTx, suiExplorerTx, usdc, type VerifyResult } from "@pinwire/sdk";
+import { arcExplorerTx, suiExplorerTx, usdc, type VerifyResult } from "pinwire-sdk";
 import { api, followUrl, loadConfig, pinwireFor, short, type Config } from "../shared/lib";
 import * as I from "../shared/icons";
 

@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import { privateKeyToAccount } from "viem/accounts";
-import { Pinwire, arcWallet, type ArcNetwork, type SuiNetwork } from "@pinwire/sdk";
+import { Pinwire, arcWallet, type ArcNetwork, type SuiNetwork } from "pinwire-sdk";
 
 // The repo root is the first ancestor whose package.json declares workspaces. Search from this
 // module's file when it has a real file URL (tsx), else from cwd (Vite's SSR runner rewrites

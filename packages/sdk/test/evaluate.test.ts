@@ -1,5 +1,5 @@
 // evaluate() and reconcile() against a known-good snapshot and one tampered field at a time.
-// Run: npm test -w @pinwire/sdk
+// Run: npm test -w pinwire-sdk
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { privateKeyToAccount } from "viem/accounts";

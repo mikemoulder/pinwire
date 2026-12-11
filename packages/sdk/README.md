@@ -1,15 +1,15 @@
-# @pinwire/sdk
+# pinwire-sdk
 
 Payment instructions that cannot be swapped. A company publishes each invoice's payment instructions to Walrus (through Morse) and pins their sha256 fingerprint and payee on Arc. Before anyone pays, `verify()` checks both chains and returns a verdict a page can show to a client who has never used crypto.
 
 ```bash
-npm install @pinwire/sdk
+npm install pinwire-sdk
 ```
 
 ## Check an invoice before paying
 
 ```ts
-import { Pinwire } from "@pinwire/sdk";
+import { Pinwire } from "pinwire-sdk";
 
 const pinwire = new Pinwire({
   sui: "testnet",
@@ -38,7 +38,7 @@ v.checks.filter((c) => c.id.startsWith("email-"));  // address, file number, pre
 ## Pay only what was verified
 
 ```ts
-import { arcWallet } from "@pinwire/sdk";
+import { arcWallet } from "pinwire-sdk";
 
 const wallet = arcWallet(pinwire.arc, account);  // any viem Account
 await pinwire.pay(v, wallet);                     // refuses unless v.ok

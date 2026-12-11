@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { Check, VerifyResult } from "@pinwire/sdk";
+import type { Check, VerifyResult } from "pinwire-sdk";
 import { api, followUrl, loadConfig, pinwireFor, type Config } from "../shared/lib";
 import * as I from "../shared/icons";
 

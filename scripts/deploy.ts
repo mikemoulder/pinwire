@@ -5,7 +5,7 @@
 //   npm run deploy -- --upgrade    deploy a new PinnedPay, point the registry at it, re-verify;
 //                                  then `seed -- identity` and `seed -- closing` re-link Walrus.
 import { createPublicClient, createWalletClient, http } from "viem";
-import { PinwireRegistryAbi, PinwireRegistryBytecode, PinnedPayAbi, PinnedPayBytecode, ARC_USDC, chainFor } from "@pinwire/sdk";
+import { PinwireRegistryAbi, PinwireRegistryBytecode, PinnedPayAbi, PinnedPayBytecode, ARC_USDC, chainFor } from "pinwire-sdk";
 import { env, evm, ARC_NET, loadDep, saveDep } from "./env.js";
 
 const d = loadDep();

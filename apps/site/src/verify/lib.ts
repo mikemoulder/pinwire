@@ -1,4 +1,4 @@
-import { Pinwire, type ArcNetwork, type SuiNetwork } from "@pinwire/sdk";
+import { Pinwire, type ArcNetwork, type SuiNetwork } from "pinwire-sdk";
 import testnetDep from "../../../../deployments/arc-testnet.json";
 import mainnetDep from "../../../../deployments/arc-mainnet.json";
 

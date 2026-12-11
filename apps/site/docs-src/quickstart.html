@@ -46,7 +46,7 @@ npm run seed -- emails     <span class="c"># the real email and the forged one, 
 <p>The ids land in <code>deployments/arc-testnet.json</code>. The closing is published by the staff key and pinned by the title key, the same split the trust model relies on.</p>
 
 <h2>5. Verify and pay</h2>
-<pre data-title="verify.ts"><code><span class="k">import</span> { Pinwire } <span class="k">from</span> <span class="s">"@pinwire/sdk"</span>;
+<pre data-title="verify.ts"><code><span class="k">import</span> { Pinwire } <span class="k">from</span> <span class="s">"pinwire-sdk"</span>;
 <span class="k">import</span> dep <span class="k">from</span> <span class="s">"./deployments/arc-testnet.json"</span>;
 
 <span class="k">const</span> pinwire = <span class="k">new</span> Pinwire({ sui: <span class="s">"testnet"</span>, arc: <span class="s">"arc-testnet"</span>, registry: dep.registry });

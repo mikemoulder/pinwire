@@ -1,6 +1,6 @@
 // Funding plans: shortfall, the recipient rule, route ranking, the exact bridge request, and
 // the source-chain table checked against Circle's own.
-// Run: npm test -w @pinwire/sdk
+// Run: npm test -w pinwire-sdk
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BridgeKit } from "@circle-fin/bridge-kit";

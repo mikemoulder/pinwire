@@ -3,7 +3,7 @@
 //   npm run receipts              one pass over every file in the company's publication
 //   npm run receipts -- --watch   keep going, a pass every few seconds
 // Publishes with the owner's PublisherCap (the office machine holds it).
-import { usdc } from "@pinwire/sdk";
+import { usdc } from "pinwire-sdk";
 import { pinwire, sui, loadDep } from "./env.js";
 
 const d = loadDep();

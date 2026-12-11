@@ -17,7 +17,7 @@ import {
   type RouteOption,
   type SourceChain,
   type VerifyResult,
-} from "@pinwire/sdk";
+} from "pinwire-sdk";
 import { config, pinwire, short, usd } from "./lib";
 import * as I from "./icons";
 

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>SDK reference · Pinwire docs</title>
-<meta name="description" content="@pinwire/sdk is one TypeScript package for both sides of a closing. Title companies publish and pin; buyers and banks follow, verify and pay. It talks to Sui, Walrus and Arc directly, with no Pinwire server in the path.">
+<meta name="description" content="pinwire-sdk is one TypeScript package for both sides of a closing. Title companies publish and pin; buyers and banks follow, verify and pay. It talks to Sui, Walrus and Arc directly, with no Pinwire server in the path.">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#fafafa">
 <script src="/theme.js"></script>
@@ -43,10 +43,10 @@
   <article class="doc" id="doc">
     <p class="doc__crumb">Reference</p>
     <h1>SDK reference</h1>
-    <p class="doc__lead"><code>@pinwire/sdk</code> is one TypeScript package for both sides of a closing. Title companies publish and pin; buyers and banks follow, verify and pay. It talks to Sui, Walrus and Arc directly, with no Pinwire server in the path.</p>
+    <p class="doc__lead"><code>pinwire-sdk</code> is one TypeScript package for both sides of a closing. Title companies publish and pin; buyers and banks follow, verify and pay. It talks to Sui, Walrus and Arc directly, with no Pinwire server in the path.</p>
 <h2 id="install-and-configure">Install and configure</h2>
 <p>The SDK lives in <code>packages/sdk</code> of the repository and is used as a workspace package. It depends on <code>@mysten/sui</code>, <code>@mysten/walrus</code>, the Morse SDK and <code>viem</code>, and runs in Node 20+ and in browsers.</p>
-<pre data-title="pinwire.ts"><code><span class="k">import</span> { Pinwire } <span class="k">from</span> <span class="s">"@pinwire/sdk"</span>;
+<pre data-title="pinwire.ts"><code><span class="k">import</span> { Pinwire } <span class="k">from</span> <span class="s">"pinwire-sdk"</span>;
 
 <span class="k">const</span> pinwire = <span class="k">new</span> Pinwire({
   sui: <span class="s">"testnet"</span>,                 <span class="c">// "testnet" | "mainnet"</span>
@@ -79,7 +79,7 @@
 <p>Writes the document to the <code>closings</code> collection on Walrus, then pins its sha256 on Arc with the payee and amount. Returns <code>{ morse, arc }</code> with the revision id, blob id, doc hash and Arc transaction.</p>
 <pre data-title="publish.ts"><code><span class="k">import</span> { Ed25519Keypair } <span class="k">from</span> <span class="s">"@mysten/sui/keypairs/ed25519"</span>;
 <span class="k">import</span> { privateKeyToAccount } <span class="k">from</span> <span class="s">"viem/accounts"</span>;
-<span class="k">import</span> { arcWallet } <span class="k">from</span> <span class="s">"@pinwire/sdk"</span>;
+<span class="k">import</span> { arcWallet } <span class="k">from</span> <span class="s">"pinwire-sdk"</span>;
 
 <span class="k">const</span> staff = pinwire.publisher(Ed25519Keypair.fromSecretKey(process.env.SUI_STAFF_KEY!));
 <span class="k">const</span> admin = arcWallet(pinwire.arc, privateKeyToAccount(process.env.ARC_TITLE_KEY <span class="k">as</span> `0x${string}`));

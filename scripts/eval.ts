@@ -7,7 +7,7 @@
 // The 16-step attack run is separate: npm run e2e (docs/e2e.md).
 import { writeFileSync } from "node:fs";
 import { keccak256, toBytes, type Hex } from "viem";
-import { PinnedPayAbi, signPayment, usdc, type SignedPayment, type VerifyResult } from "@pinwire/sdk";
+import { PinnedPayAbi, signPayment, usdc, type SignedPayment, type VerifyResult } from "pinwire-sdk";
 import { ROOT, evm, loadDep, pinwire, wallet } from "./env.js";
 
 const WRITES = !process.argv.includes("--no-writes");

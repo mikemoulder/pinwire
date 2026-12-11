@@ -1,5 +1,5 @@
 // scanEmail(): what a pasted email is reduced to before it is compared with the pin.
-// Run: npm test -w @pinwire/sdk
+// Run: npm test -w pinwire-sdk
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { scanEmail } from "../src/index.js";

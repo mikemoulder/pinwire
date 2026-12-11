@@ -16,7 +16,7 @@ import {
   usdc,
   type ReceiptDoc,
   type VerifyResult,
-} from "@pinwire/sdk";
+} from "pinwire-sdk";
 import { ARC_NET, ROOT, evm, loadDep, pinwire, saveDep, sui, wallet } from "./env.js";
 import { closingInstructions } from "./demo-data.js";
 
