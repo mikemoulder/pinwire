@@ -123,3 +123,15 @@
 }
 /* the window itself is paper-white on the lit frame, in both themes */
 .hero__window > .ly-piece { --fx-bg: #ffffff; --fx-surface: #f4f4f4; --fx-ink: #141414; --fx-muted: #5f5f5f; }
+/* a short wide window (1280x720, 1863x800): every section but the hero grows past one screen rather
+   than run into the next (the FAQ, the close's wordmark), the same rule system.css keeps for 640-1279 */
+@media (min-width: 1280px) {
+  main > :is(section, .section):not(.hero, .section--hero), footer.closing {
+    height: auto; min-height: calc(var(--h, 1) * 100vh); min-height: calc(var(--h, 1) * 100svh);
+  }
+  :where(main > :is(section, .section):not(.hero, .section--hero), footer.closing) { display: flex; flex-direction: column; }
+  main > :is(section, .section):not(.hero, .section--hero) > :is(.wrap, .container), footer.closing > .wrap { flex: 1 0 auto; height: auto; min-height: 0; }
+}
+@media (min-width: 640px) {
+  footer.closing > .wrap { grid-template-rows: minmax(min-content, 1fr) auto; }
+}
