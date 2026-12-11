@@ -81,18 +81,22 @@ const guardian = async (action: Parameters<typeof controlOnArc>[3], f?: string) 
 };
 
 console.log(`e2e on ${fileNo} (PinnedPay ${dep.payContract}, ${ARC_NET})\n`);
+// The run revokes a staff key (step 3). It mints its own for the purpose, so the live demo's
+// staff key, and every invoice it signed, stays trusted after the run.
+const runCap = (await issueStaffCap(owner, dep.publicationId!, dep.ownerCapId!, sui.staff.toSuiAddress())).publisherCapId;
+console.log(`run staff key ${runCap}\n`);
 const started = new Date();
 
-await step("Staff publishes, admin pins", [], () => publish(staff, dep.staffPublisherCapId!, evm.escrow.address));
+await step("Staff publishes, admin pins", [], () => publish(staff, runCap, evm.escrow.address));
 
 await step("Stolen staff key writes a forged revision", ["fingerprint", "payee"], async () => {
-  const r = await p.publishUnpinned(staff, { publicationId: dep.publicationId!, publisherCapId: dep.staffPublisherCapId!, instructions: doc(evm.attacker.address, "UPDATED: new escrow wallet") });
+  const r = await p.publishUnpinned(staff, { publicationId: dep.publicationId!, publisherCapId: runCap, instructions: doc(evm.attacker.address, "UPDATED: new escrow wallet") });
   return [suiLink(r.digest)];
 }, (v) => (v.checks.find((c) => c.id === "history")?.status === "warn" ? null : "history should warn about the unpinned revision"));
 
 let newCap = "";
 await step("Owner revokes the staff key", ["author", "fingerprint", "payee"], async () => {
-  const r = await revokeStaffCap(owner, dep.publicationId!, dep.ownerCapId!, dep.staffPublisherCapId!);
+  const r = await revokeStaffCap(owner, dep.publicationId!, dep.ownerCapId!, runCap);
   return [suiLink(r.digest)];
 });
 
@@ -169,8 +173,7 @@ await step("A forged receipt on Walrus is caught", ["receipts"], async () => {
 
 await step("Owner issues a new staff key", ["receipts"], async () => {
   const r = await issueStaffCap(owner, dep.publicationId!, dep.ownerCapId!, sui.staff.toSuiAddress());
-  newCap = r.publisherCapId;
-  saveDep({ ...loadDep(), staffPublisherCapId: newCap });
+  newCap = r.publisherCapId; // the run's replacement key; the demo's own key was never touched
   return [suiLink(r.digest)];
 });
 
