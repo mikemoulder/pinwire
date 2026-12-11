@@ -43,7 +43,7 @@ The buyer's EIP-3009 signature includes the fingerprint of the exact bytes they 
 | Walrus via Morse SDK | Every instruction document, identity document and receipt is a Morse revision on Walrus. Verify downloads the exact bytes and hashes them; it never re-encodes | `packages/sdk/src/morse.ts` |
 | Sui GraphQL | Finds which PublisherCap published each revision (Morse stores only the sender address), so a revision signed with a revoked staff key fails even after a new key is issued to the same address | `packages/sdk/src/morse.ts` |
 | Arc + USDC (EIP-3009) | `PinnedPay`: pin, payee cooldown, guardian veto and freeze, timelocked admin hand-over, signed payments bound to the fingerprint, an on-chain journal per file | `contracts/src/PinnedPay.sol` |
-| Circle Onramp Kit | Card and Apple Pay checkout for the invoice amount, delivered as USDC on Arc to the client's own account; the invoice is paid only after the money arrives | `apps/brindlemoor/server/api.ts`, `apps/brindlemoor/src/pay/Pay.tsx`, `apps/site/server/onramp.ts` |
+| Circle Onramp Kit | Card and Apple Pay checkout for the invoice amount, as USDC on Arc to the client's own account; the page pays the invoice only once that money has arrived (sandbox purchase not completed yet, see below) | `apps/brindlemoor/server/api.ts`, `apps/brindlemoor/src/pay/Pay.tsx`, `apps/site/server/onramp.ts` |
 | Circle Bridge Kit (CCTP) | Funds a buyer from another chain with the forwarder, so they never need Arc gas. Funding always goes to the buyer, never to a payee | `packages/sdk/src/funding.ts`, `scripts/fund.ts` |
 
 **Morse note for the team.** Any PublisherCap holder can append revisions to a publication. Pinwire treats that as an attack, not a bug: the `author` check pins down the exact cap per revision and the Arc fingerprint means an unauthorised revision can never be paid.
@@ -89,6 +89,7 @@ Running your own company (publishing, the console, the demo payer) needs funded 
 - **Real:** every Walrus write and read, every Arc transaction, the Sui provenance check, the attacks in the console and in `docs/e2e.md`, and receipts written back to Walrus.
 - **Demo setup:** Brindlemoor Title & Escrow is a fictional company. Amounts are test USDC (7.00 instead of a real down payment). The payee cooldown is 60 seconds instead of 24 hours. The registry's "verified" flag is set by our own operator key.
 - **Local only:** the demo payer account and card checkout run on the local demo server, which holds the keys. The hosted pages verify for real but pay only from the visitor's own wallet.
+- **Card checkout not proven end to end:** Circle's sandbox checkout opens on the invoice with USDC on Arc preselected, but its sandbox identity check rejected our test details, so no card purchase has reached Arc. Funding from another chain over CCTP is proven live (see Evidence).
 - **Not built yet:** mainnet deployment; Seal encryption.
 
 ## Limitations and next
