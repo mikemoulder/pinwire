@@ -41,6 +41,43 @@ export interface MorseCtx {
   blobs: HttpAggregatorReadAdapter;
 }
 
+/**
+ * Public Sui fullnodes rate-limit bursts of reads (a verify() makes dozens). A refused or
+ * dropped read used to abort the whole verification, or worse, end it early with checks
+ * missing. These two objects only read, so any failed call is retried with backoff; only
+ * after the last attempt does the error reach verify(), which then fails closed.
+ */
+export function retryReads<T extends object>(target: T, delaysMs = [250, 750, 2000]): T {
+  return new Proxy(target, {
+    get(obj, key, recv) {
+      const v = Reflect.get(obj, key, recv);
+      if (typeof v !== "function") return v;
+      return (...args: unknown[]) => {
+        let first: unknown;
+        try {
+          first = v.apply(obj, args);
+        } catch (e) {
+          first = Promise.reject(e);
+        }
+        // any thenable, not only native promises: some SDK calls return their own promise types
+        if (!first || typeof (first as PromiseLike<unknown>).then !== "function") return first;
+        return Promise.resolve(first).catch(async (err: unknown) => {
+          let last = err;
+          for (const ms of delaysMs) {
+            await new Promise((r) => setTimeout(r, ms * (0.75 + Math.random() / 2)));
+            try {
+              return await v.apply(obj, args);
+            } catch (e) {
+              last = e;
+            }
+          }
+          throw last;
+        });
+      };
+    },
+  });
+}
+
 export function morseContext(network: SuiNetwork = "testnet", rpcUrl?: string): MorseCtx {
   const config = morseConfig({ network, ...(rpcUrl ? { rpcUrl } : {}) });
   const client = new SuiGrpcClient({ network, baseUrl: config.rpcUrl });
@@ -48,9 +85,9 @@ export function morseContext(network: SuiNetwork = "testnet", rpcUrl?: string): 
     network,
     config,
     client,
-    reader: RpcPublicationReader.fromMorseConfig(config, client),
+    reader: retryReads(RpcPublicationReader.fromMorseConfig(config, client)),
     // Aggregator reads work in the browser; integrity is checked against the on-chain blob.
-    blobs: HttpAggregatorReadAdapter.fromMorseConfig(config, client),
+    blobs: retryReads(HttpAggregatorReadAdapter.fromMorseConfig(config, client)),
   };
 }
 
@@ -181,26 +218,38 @@ export async function publishDocument(
 // ── reader (anyone) ──────────────────────────────────────────────────────────
 
 export async function findEntry(ctx: MorseCtx, publicationId: string, collection: string, name: string): Promise<Entry | null> {
-  try {
+  return rescan(async () => {
     for await (const e of ctx.reader.scanEntries(toPublicationId(publicationId), collection)) {
       if (e.name === name) return e;
     }
-  } catch (err) {
-    if ((err as Error).name === "NotFoundError") return null;
-    throw err;
-  }
-  return null;
+    return null;
+  }, null);
 }
 
 /** Names of every entry in a collection (e.g. every file number under closings). */
 export async function listEntryNames(ctx: MorseCtx, publicationId: string, collection: string): Promise<string[]> {
-  const names: string[] = [];
-  try {
+  return rescan(async () => {
+    const names: string[] = [];
     for await (const e of ctx.reader.scanEntries(toPublicationId(publicationId), collection)) names.push(e.name);
-  } catch (err) {
-    if ((err as Error).name !== "NotFoundError") throw err;
+    return names;
+  }, []);
+}
+
+/**
+ * scanEntries() is an async generator, so retryReads() cannot wrap it: a refused page read
+ * surfaced as a thrown "getObject failed" on the invoice lookup (found in the live eval). The
+ * whole scan is repeated instead. NotFoundError is an answer, not a failure.
+ */
+async function rescan<T>(scan: () => Promise<T>, notFound: T, delaysMs = [250, 750, 2000]): Promise<T> {
+  for (let i = 0; ; i++) {
+    try {
+      return await scan();
+    } catch (err) {
+      if ((err as Error).name === "NotFoundError") return notFound;
+      if (i >= delaysMs.length) throw err;
+      await new Promise((r) => setTimeout(r, delaysMs[i] * (0.75 + Math.random() / 2)));
+    }
   }
-  return names;
 }
 
 export interface RevisionView {
@@ -290,10 +339,9 @@ interface GqlTx {
  */
 export async function readHistory(ctx: MorseCtx, publicationId: string, entry: Entry): Promise<RevisionView[]> {
   const blobIds = entry.revisions.map((r) => (r.blobRef.kind === "blob" ? (r.blobRef.blobObjectId as string) : null));
-  const provenance = publishProvenance(
-    ctx,
-    blobIds.filter((x): x is string => !!x),
-  ).catch(() => new Map<string, Provenance>());
+  const provenance = retryReads({ go: () => publishProvenance(ctx, blobIds.filter((x): x is string => !!x)) })
+    .go()
+    .catch(() => new Map<string, Provenance>());
   const memo = new Map<string, Promise<boolean | null>>();
   const once = (key: string, f: () => Promise<boolean | null>) => {
     if (!memo.has(key)) memo.set(key, f());
