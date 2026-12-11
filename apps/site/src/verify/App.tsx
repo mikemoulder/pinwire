@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createWalletClient, custom } from "viem";
 import { aggregatorUrl, arcExplorerAddress, arcExplorerTx, usdc, type Check, type VerifyResult } from "@pinwire/sdk";
-import { config, demoWalletAvailable, follows, pinwire, short, usd, type Followed } from "./lib";
+import { MAINNET, config, demoWalletAvailable, otherNetworkHref, follows, pinwire, short, usd, type Followed } from "./lib";
 import * as I from "./icons";
 import { FundPanel } from "./Fund";
 
@@ -25,9 +25,9 @@ export function App() {
       const already = follows.all().find((x) => x.company === company && x.fileNo === fileNo);
       if (already) setSelected(keyOf(already));
       else setInvite({ company, fileNo });
-      history.replaceState(null, "", location.pathname);
+      history.replaceState(null, "", MAINNET ? `${location.pathname}?net=mainnet` : location.pathname);
     }
-    demoWalletAvailable().then(setDemoWallet);
+    demoWalletAvailable().then((ok) => setDemoWallet(ok && !MAINNET)); // the dev wallet holds testnet keys only
   }, []);
 
   const current = list.find((f) => keyOf(f) === selected) ?? null;
@@ -55,10 +55,10 @@ export function App() {
         </a>
         <span className="vf-bar__app">Verify</span>
         <span className="vf-bar__sp" />
-        <span className="vf-net" title="Networks this page reads">
+        <a className="vf-net" href={otherNetworkHref} title={`Networks this page reads. Switch to ${MAINNET ? "testnet" : "mainnet"}`}>
           <span className="vf-net__dot" />
-          Arc testnet · Walrus testnet
-        </span>
+          {MAINNET ? "Arc mainnet · Walrus mainnet" : "Arc testnet · Walrus testnet"}
+        </a>
         <a className="vf-bar__link" href="/docs/buyers.html">How it works</a>
         <ThemeToggle />
       </header>
@@ -262,12 +262,13 @@ function FileScreen({
   const sample = async (which: "real" | "fake") => {
     let text: string | null = null;
     try {
+      if (MAINNET) throw new Error("the dev server's emails are for testnet");
       const r = await fetch("/api/demo/emails");
       if (r.ok && (r.headers.get("content-type") ?? "").includes("json")) text = (await r.json())[which];
     } catch {
       /* static site */
     }
-    const t: string = text ?? (await fetch(`/demo/email-${which}.txt`).then((r) => (r.ok ? r.text() : "")));
+    const t: string = text ?? (await fetch(`/demo/${MAINNET ? "mainnet/" : ""}email-${which}.txt`).then((r) => (r.ok ? r.text() : "")));
     setEmail(t);
     run(t);
   };

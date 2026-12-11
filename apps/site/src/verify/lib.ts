@@ -1,14 +1,20 @@
 import { Pinwire, type ArcNetwork, type SuiNetwork } from "@pinwire/sdk";
-import dep from "../../../../deployments/arc-testnet.json";
+import testnetDep from "../../../../deployments/arc-testnet.json";
+import mainnetDep from "../../../../deployments/arc-mainnet.json";
 
-// Network and registry come from the committed deployment file, so the hosted build
-// and the local demo always read the same contracts.
+// Network and registry come from the committed deployment files, so the hosted build and the
+// local demo always read the same contracts. Testnet is the default; /verify/?net=mainnet reads
+// the live deployment on Arc mainnet and Walrus mainnet, where the money is real.
+export const MAINNET = typeof location !== "undefined" && new URLSearchParams(location.search).get("net") === "mainnet";
+const dep = MAINNET ? mainnetDep : testnetDep;
 export const config = {
-  sui: "testnet" as SuiNetwork,
-  arc: "arc-testnet" as ArcNetwork,
+  sui: (MAINNET ? "mainnet" : "testnet") as SuiNetwork,
+  arc: (MAINNET ? "arc-mainnet" : "arc-testnet") as ArcNetwork,
   registry: dep.registry as `0x${string}`,
   demo: { company: dep.companySlug, fileNo: dep.fileNo },
 };
+/** The same page on the other network. */
+export const otherNetworkHref = MAINNET ? "/verify/" : "/verify/?net=mainnet";
 
 export const pinwire = new Pinwire({ sui: config.sui, arc: config.arc, registry: config.registry });
 
@@ -19,7 +25,8 @@ export interface Followed {
   fileNo: string;
   since: string;
 }
-const KEY = "pinwire.follows.v1";
+// Each network keeps its own list: the same file number can exist on both.
+const KEY = MAINNET ? "pinwire.follows.mainnet.v1" : "pinwire.follows.v1";
 export const follows = {
   all(): Followed[] {
     try {

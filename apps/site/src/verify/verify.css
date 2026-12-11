@@ -12,6 +12,8 @@ body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--f
 .vf-bar__sp, .vf-sp { flex: 1; }
 .vf-net { display: inline-flex; align-items: center; gap: 8px; font: 12px/1 var(--font-mono); color: var(--muted); }
 .vf-net__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px var(--ok-bg); }
+a.vf-net { text-decoration: none; }
+a.vf-net:hover { color: var(--ink); }
 .vf-bar__link { font-size: 14px; color: var(--ink); }
 
 .vf-body { flex: 1; display: grid; grid-template-columns: 264px minmax(0, 1fr); }
