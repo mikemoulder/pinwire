@@ -1,0 +1,12 @@
+{
+  "companySlug": "brindlemoor",
+  "companyName": "Brindlemoor Title & Escrow",
+  "fileNo": "BT-2026-1183",
+  "morseSlug": "brindlemoor-mxiqct2f",
+  "publicationId": "0x48345f8ee3eb8ae8f147be90e6bcb78e3afdc484cedeef781e9dfc48ce9414e7",
+  "ownerCapId": "0xf768c73f00c1b522ab033b0ef2fc419318ca0a96fa72fc964f8b13bafb18bf2a",
+  "ownerPublisherCapId": "0x5b7b9fec04c1a2ca82420e2d6ea42c04e2efc925626d75b97144237c53bec36e",
+  "staffPublisherCapId": "0xef37e462250b7266e8881df6a36c1c15635b188aeda86106d3137f8824ffbad7",
+  "registry": "0xda7490a6a37a538509932ec412240f6ec217a8c1",
+  "payContract": "0xa68f32baaf562fd26f2b78f8d7eaa64349ec1ca0"
+}
