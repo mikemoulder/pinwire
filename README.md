@@ -2,7 +2,7 @@
 
 **Payment instructions that cannot be swapped.** A company publishes each invoice's payment details to Walrus and pins their fingerprint and payee on Arc. Before anyone pays, a TypeScript SDK checks both chains in the browser in 1 to 4 seconds. USDC only moves if they agree.
 
-[Pay an invoice (Brindlemoor demo)](https://brindlemoor.pages.dev/pay/) · [Pinwire Verify](https://pinwire.pages.dev/verify/?company=brindlemoor&file=demo) · [Live on mainnet](https://pinwire.pages.dev/verify/?net=mainnet&company=brindlemoor&file=BT-2026-1183) · [Live attack run, 16 of 16 blocked](docs/e2e.md) · [PinnedPay on Arc testnet](https://explorer.testnet.arc.io/address/0x521ebcab0aeea97f5775f5a4ccd59baf957f9f83)
+[Demo video (1:56)](https://youtu.be/6TOOxOrzxEo) · [Pay an invoice (Brindlemoor demo)](https://brindlemoor.pages.dev/pay/) · [Pinwire Verify](https://pinwire.pages.dev/verify/?company=brindlemoor&file=demo) · [Live on mainnet](https://pinwire.pages.dev/verify/?net=mainnet&company=brindlemoor&file=BT-2026-1183) · [Live attack run, 16 of 16 blocked](docs/e2e.md) · [PinnedPay on Arc testnet](https://explorer.testnet.arc.io/address/0x521ebcab0aeea97f5775f5a4ccd59baf957f9f83)
 
 ![A forged "updated wire instructions" email caught on a title company's invoice page](assets/screenshots/pay-fake.png)
 
