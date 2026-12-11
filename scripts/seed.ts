@@ -4,10 +4,13 @@
 //   npm run seed -- identity   publish the identity doc linking Morse → Arc
 //   npm run seed -- closing    publish closing BT-2026-1182 to Walrus and pin it on Arc
 //   npm run seed -- emails     write the real and the scam email for the demo
+//   npm run seed -- pool [n]   open n fresh demo invoices (default 8) and record them as the demo pool:
+//                              each visitor is handed the first one still unpaid, so one judge paying
+//                              never leaves the next one a spent invoice
 import { writeFileSync, mkdirSync } from "node:fs";
-import { Pinwire, morseContext, publisherSession, createCompanyPublication, issueStaffCap } from "pinwire-sdk";
+import { Pinwire, morseContext, publisherSession, createCompanyPublication, issueStaffCap, getPin } from "pinwire-sdk";
 import { sui, evm, SUI_NET, ARC_NET, ROOT, loadDep, saveDep, wallet, json } from "./env.js";
-import { closingInstructions, demoEmails } from "./demo-data.js";
+import { closingInstructions, demoEmails, nextFileNo } from "./demo-data.js";
 
 const step = process.argv[2];
 const d = loadDep();
@@ -67,6 +70,30 @@ if (step === "morse") {
     writeFileSync(`${dir}/email-fake.txt`, fake);
     console.log("wrote", `${dir}/email-{real,fake}.txt`);
   }
+} else if (step === "pool") {
+  const n = Number(process.argv[3] ?? 8);
+  const p = new Pinwire({ sui: SUI_NET, arc: ARC_NET, registry: d.registry! });
+  // keep pool invoices nobody has paid yet; drop the spent ones
+  const keep: string[] = [];
+  for (const f of d.demoFiles ?? []) {
+    const pin = await getPin(p.arc, d.payContract!, f);
+    if (pin.active.exists && pin.active.paid === 0n && !pin.active.closed && !pin.active.frozen) keep.push(f);
+  }
+  let cur = d;
+  for (let i = 0; i < n; i++) {
+    const next = { ...cur, fileNo: nextFileNo(cur.fileNo) };
+    const t0 = Date.now();
+    const r = await p.publishInstructions(p.publisher(sui.staff), wallet(p, "title"), {
+      publicationId: next.publicationId!,
+      publisherCapId: next.staffPublisherCapId!,
+      instructions: closingInstructions(next, ARC_NET, evm.escrow.address),
+    });
+    keep.push(next.fileNo!);
+    cur = { ...next, demoFiles: [...keep] };
+    saveDep(cur); // after each one, so a failure halfway keeps what was opened
+    console.log(`opened ${next.fileNo} in ${((Date.now() - t0) / 1000).toFixed(1)} s  arc ${r.arc.hash}`);
+  }
+  console.log("demo pool:", keep.join(", "));
 } else {
-  console.log("usage: npm run seed -- morse | identity | closing | emails");
+  console.log("usage: npm run seed -- morse | identity | closing | emails | pool [n]");
 }

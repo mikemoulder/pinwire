@@ -1,16 +1,26 @@
 {
   "companySlug": "brindlemoor",
   "companyName": "Brindlemoor Title & Escrow",
-  "fileNo": "BT-2026-1186",
+  "fileNo": "BT-2026-1194",
   "morseSlug": "brindlemoor-mxhambbt",
   "publicationId": "0x50ebc2dc79385a32ad0c68470c7f44b954ffeb303667b6ec3ab36bab331d7070",
   "ownerCapId": "0x0f22a5f8078e05e3547d930749dcef43d8217963a88ecee1f457335412cfdd13",
   "ownerPublisherCapId": "0x55c6cc3c7d558b2a1d7a74aec9187155ce67e3455287157ed149905ecafd4f88",
-  "staffPublisherCapId": "0x52abc30bacbf016c8510bc3f1c88c2a26ce320fa90da030d99d7dcac763fc39f",
+  "staffPublisherCapId": "0xe0322c1f57bf9650aaeb37f9c068afdd00a2ee6cfae2c59be029a9bfbdf726d8",
   "registry": "0xc8f327b3cc9d007f347f1a46188bd12f272b2cda",
   "payContract": "0x521ebcab0aeea97f5775f5a4ccd59baf957f9f83",
   "escrow": "0xDb2B42D181EcB780DAd9847A150f315e67827c53",
   "retiredPayContracts": [
     "0xf3d793b210be5d1971fd48487ed680d62c026818"
+  ],
+  "demoFiles": [
+    "BT-2026-1187",
+    "BT-2026-1188",
+    "BT-2026-1189",
+    "BT-2026-1190",
+    "BT-2026-1191",
+    "BT-2026-1192",
+    "BT-2026-1193",
+    "BT-2026-1194"
   ]
 }

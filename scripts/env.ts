@@ -62,6 +62,8 @@ export type Deployment = Partial<{
   ownerPublisherCapId: string;
   staffPublisherCapId: string;
   fileNo: string;
+  /** demo invoices opened ahead of time; pages hand each visitor the first one still unpaid */
+  demoFiles: string[];
   /** public address the closings pay into, so static builds can label the payee */
   escrow: `0x${string}`;
   /** earlier PinnedPay deployments, newest last */
