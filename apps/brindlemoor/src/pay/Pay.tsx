@@ -124,7 +124,7 @@ export function Pay() {
   // through Pinwire like any other payment (verified again first).
   async function payByCard() {
     if (!cfg || !v?.instructions) return;
-    if (!cfg.live) return setCardNote("Card payments run on the local demo server, which holds the Circle key. Use the demo there.");
+    if (!cfg.live) return setCardNote("Paying is switched off on this public copy of the demo: it needs the payment keys, which stay on our office machine. The demo video shows a full card payment. To pay test money yourself, use a crypto wallet below.");
     setCardNote(null);
     setCard({ phase: "loading" });
     try {
@@ -333,7 +333,7 @@ export function Pay() {
                       <button className="btn btn--secondary pay-btn" type="button" disabled={!v.ok || !cfg.live} onClick={() => payWithDemoAccount("demo")}>
                         <I.Wallet /> Pay with demo account
                       </button>
-                      {!cfg.live && <p className="pay-note">The demo account runs on the local demo server.</p>}
+                      {!cfg.live && <p className="pay-note">The demo account needs keys that stay on our office machine, so it is off on this public copy. The checks above are live.</p>}
                       {payError && <p className="pay-err">{payError}</p>}
                       <a className="pay-alt" href={followUrl({ company: cfg.company, fileNo: instr.fileNo })} target="_blank" rel="noreferrer">
                         Pay from a crypto wallet instead
@@ -420,7 +420,14 @@ function EmailCheck({ cfg, fileNo }: { cfg: Config; fileNo: string }) {
   const [samples, setSamples] = useState<{ real: string; fake: string } | null>(null);
 
   useEffect(() => {
-    if (cfg.live) api<{ real: string; fake: string }>("/api/demo/emails").then(setSamples).catch(() => {});
+    // the local server builds the samples from the live deployment; the hosted site serves the
+    // copies `npm run seed -- emails` wrote for the current demo invoice
+    const local = () => api<{ real: string; fake: string }>("/api/demo/emails");
+    const hosted = async () => {
+      const [real, fake] = await Promise.all(["real", "fake"].map((w) => fetch(`/demo/email-${w}.txt`).then((r) => (r.ok ? r.text() : Promise.reject()))));
+      return { real, fake };
+    };
+    (cfg.live ? local() : hosted()).then(setSamples).catch(() => {});
   }, [cfg]);
 
   async function check() {
