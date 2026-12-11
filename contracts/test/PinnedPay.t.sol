@@ -361,7 +361,12 @@ contract PinnedPayTest {
         _pin(H1, escrow, AMT);
         vm.prank(buyer);
         pp.pay(FILE, H1, escrow, a1);
-        if (a1 + a2 > AMT) {
+        if (a1 == AMT) {
+            // paid in full by the first payment: the file is closed for good, not merely full
+            vm.prank(buyer);
+            vm.expectRevert(PinnedPay.FileIsClosed.selector);
+            pp.pay(FILE, H1, escrow, a2);
+        } else if (a1 + a2 > AMT) {
             vm.prank(buyer);
             vm.expectRevert(abi.encodeWithSelector(PinnedPay.Overpayment.selector, AMT - a1));
             pp.pay(FILE, H1, escrow, a2);
