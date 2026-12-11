@@ -63,11 +63,12 @@ pay: client signs EIP-3009 for (file, hash, payee) ─────────�
 receipt ─────────────────────────────► receipt revision on Walrus, checked against the Arc tx
 ```
 
-`verify()` is `snapshot()` (all network reads, Arc and Walrus in parallel) plus `evaluate()` (pure). That split is what makes the 39 SDK tests possible: each one tampers with a real snapshot and asserts which checks fail.
+`verify()` is `snapshot()` (all network reads, Arc and Walrus in parallel) plus `evaluate()` (pure). That split is what makes the 40 SDK tests possible: each one tampers with a real snapshot and asserts which checks fail.
 
 ## Evidence
 
 - **Live attack matrix:** `npm run e2e` runs 16 attacks and defences against Arc testnet and Walrus testnet and records every transaction. Latest run: 16 of 16 as expected, signed payment final on Arc in 780 ms. Full table: [docs/e2e.md](docs/e2e.md).
+- **Cross-chain funding:** a client short of USDC on Arc was topped up from Base Sepolia over CCTP with Circle's forwarder, exactly to the invoice amount, in 11.7 s from their one signature ([burn](https://sepolia.basescan.org/tx/0xfa8a64676d2fba79d9fa8c1e9ad93054339927ae61163fcf0aab94b447510648), [mint on Arc](https://testnet.arcscan.app/tx/0x1cb07b9694ecd2f2a9259821d7129776b8d6949b2b641026c63b788d3d3bbc3c)).
 - **Contracts:** 30 unit and fuzz tests plus 6 invariants (Foundry). Removing the pending-payee check makes two invariants fail, so the suite has teeth.
 - **Deployed:** registry [`0xc8f3…2cda`](https://explorer.testnet.arc.io/address/0xc8f327b3cc9d007f347f1a46188bd12f272b2cda), PinnedPay [`0x521e…9f83`](https://explorer.testnet.arc.io/address/0x521ebcab0aeea97f5775f5a4ccd59baf957f9f83), Morse publication [`0x50eb…7070`](https://suiscan.xyz/testnet/object/0x50ebc2dc79385a32ad0c68470c7f44b954ffeb303667b6ec3ab36bab331d7070).
 
@@ -76,7 +77,7 @@ receipt ────────────────────────
 ```bash
 git clone https://github.com/mikemoulder/pinwire && cd pinwire
 npm install
-npm run test:sdk          # 39 tests over tampered snapshots, no network, no keys
+npm run test:sdk          # 40 tests over tampered snapshots, no network, no keys
 npm run test:contracts    # Foundry unit, fuzz and invariant tests
 cd apps/site && npx vite  # Pinwire site and Verify on http://localhost:5190, reads testnet, no keys
 ```
