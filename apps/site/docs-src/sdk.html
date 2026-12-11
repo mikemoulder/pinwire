@@ -114,6 +114,28 @@
 <h3>getJournal(ctx, payContract, fileNo)</h3>
 <p>The file's history from Arc in one call: each line has its kind, time, revision, actor, payee, fingerprint and amount.</p>
 
+<h2>The company view (title company, auditor, lender)</h2>
+<h3>overview(slug)</h3>
+<p>Every invoice the company has, read from both chains with no keys and no account. It lists the files in the company's <code>closings</code> collection on Walrus, reads every pin and journal from PinnedPay in one Multicall3 request, counts each file's receipts on Walrus, and reconciles them with <code>summarize()</code>, which is pure and unit tested.</p>
+<pre data-title="books.ts"><code>const o = await pinwire.overview("brindlemoor");
+o.totals    <span class="c">// { files, open, paid, due, received }, test runs (E2E-...) left out</span>
+o.files     <span class="c">// per file: status, paid, due, revision, payee, receipts, pending payee</span>
+o.payments  <span class="c">// every payment on Arc, newest first, with whether its receipt is on Walrus</span>
+o.alerts    <span class="c">// what needs a person, most severe first</span></code></pre>
+<div class="tbl"><table>
+  <thead><tr><th>Alert</th><th>Severity</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td><code>unpinned</code></td><td>high</td><td>Published on Walrus, never pinned on Arc. A stolen staff key looks like this; buyers are told not to pay.</td></tr>
+    <tr><td><code>orphan-pin</code></td><td>high</td><td>Pinned on Arc with nothing on Walrus, so buyers cannot check it.</td></tr>
+    <tr><td><code>change-pending</code></td><td>high</td><td>A new payee is queued behind the cooldown. Confirm it by phone or cancel it.</td></tr>
+    <tr><td><code>frozen</code></td><td>medium</td><td>The guardian froze the file; no payment can land.</td></tr>
+    <tr><td><code>unreceipted</code></td><td>low</td><td>A payment on Arc still waiting for its receipt on Walrus.</td></tr>
+  </tbody>
+</table></div>
+<p>The Brindlemoor staff console's <a href="https://brindlemoor.pages.dev/console/#books">All closings</a> view is built on this call. For one file's full checks, use <code>verify()</code>.</p>
+<h3>firstOpen(slug, fileNos)</h3>
+<p>The first file in the list that is pinned, unpaid and safe to pay, or <code>null</code>. The demo pages use it to hand each visitor a fresh invoice from a pool opened ahead of time.</p>
+
 <h2>Funding the buyer's wallet</h2>
 <p><code>funding.ts</code> plans how a buyer's USDC reaches Arc before they pay. It never moves money to anyone but the buyer.</p>
 <div class="tbl"><table>
@@ -129,7 +151,7 @@
 <p>The kit is Circle's Bridge Kit (or App Kit), passed in, so the SDK does not depend on it. <code>npm run fund</code> runs the whole route from the command line. Card purchases use Circle's Onramp Kit through a server route that holds the Circle key (<code>apps/site/server/onramp.ts</code>, deployed as a Cloudflare Pages Function).</p>
 
 <h2>Tests</h2>
-<pre data-title="terminal"><code>npm run test:sdk   <span class="c"># 39 tests, about 3 s</span>
+<pre data-title="terminal"><code>npm run test:sdk   <span class="c"># 49 tests, about 3 s</span>
 npm run e2e        <span class="c"># the full attack matrix live on Arc and Walrus testnet</span></code></pre>
 <p>The unit tests build a valid snapshot, tamper with one input at a time (a forged revision, a revoked author, a queued payee, a takeover, a frozen file, an orphan pin, a forged receipt, a scam email) and assert the exact checks that fail. One test recovers the payment signature and shows it only verifies for the payee it was made for.</p>
 

@@ -2,7 +2,7 @@
 
 **Payment instructions that cannot be swapped.** A company publishes each invoice's payment details to Walrus and pins their fingerprint and payee on Arc. Before anyone pays, a TypeScript SDK checks both chains in the browser in 1 to 4 seconds. USDC only moves if they agree.
 
-[Pay an invoice (Brindlemoor demo)](https://brindlemoor.pages.dev/pay/) · [Pinwire Verify](https://pinwire.pages.dev/verify/?company=brindlemoor&file=BT-2026-1186) · [Live on mainnet](https://pinwire.pages.dev/verify/?net=mainnet&company=brindlemoor&file=BT-2026-1183) · [Live attack run, 16 of 16 blocked](docs/e2e.md) · [PinnedPay on Arc testnet](https://explorer.testnet.arc.io/address/0x521ebcab0aeea97f5775f5a4ccd59baf957f9f83)
+[Pay an invoice (Brindlemoor demo)](https://brindlemoor.pages.dev/pay/) · [Pinwire Verify](https://pinwire.pages.dev/verify/?company=brindlemoor&file=demo) · [Live on mainnet](https://pinwire.pages.dev/verify/?net=mainnet&company=brindlemoor&file=BT-2026-1183) · [Live attack run, 16 of 16 blocked](docs/e2e.md) · [PinnedPay on Arc testnet](https://explorer.testnet.arc.io/address/0x521ebcab0aeea97f5775f5a4ccd59baf957f9f83)
 
 ![A forged "updated wire instructions" email caught on a title company's invoice page](assets/screenshots/pay-fake.png)
 
@@ -18,8 +18,8 @@ That scam cost US home buyers $173.6M in 2024 and $275.1M in 2025 (FBI IC3). Sta
 
 1. **An SDK any company can drop in** (`pinwire-sdk`). The company publishes each invoice's payment instructions to Walrus through Morse, and pins the document's sha256 fingerprint and payee on Arc in its own `PinnedPay` contract.
 2. **A normal invoice page for clients who have never touched crypto** ([Brindlemoor /pay](https://brindlemoor.pages.dev/pay/)). The client looks up the invoice by number and last name. The page runs the Pinwire checks, then lets them pay by card or Apple Pay through Circle's checkout. A pasted email can be checked against the invoice ("This email did not come from us").
-3. **Pinwire Verify** ([pinwire.pages.dev/verify](https://pinwire.pages.dev/verify/?company=brindlemoor&file=BT-2026-1184)): the independent checker on Pinwire's own domain, showing every check, for clients who want to see the evidence or pay from their own wallet.
-4. **A staff console** that runs the attacks live: a stolen staff key, a stolen admin key, a forged receipt, a payee change, a takeover attempt.
+3. **Pinwire Verify** ([pinwire.pages.dev/verify](https://pinwire.pages.dev/verify/?company=brindlemoor&file=demo)): the independent checker on Pinwire's own domain, showing every check, for clients who want to see the evidence or pay from their own wallet.
+4. **A staff console** that runs the attacks live: a stolen staff key, a stolen admin key, a forged receipt, a payee change, a takeover attempt. Its **All closings** view ([read only](https://brindlemoor.pages.dev/console/#books)) is the company's books: every invoice, payment and receipt, with alerts, read straight from both chains. There is no Pinwire account and no database behind it; a company's account is its own registry entry, contract and publishing keys.
 
 ![Pinwire Verify: 13 checks across Arc, Sui and Walrus](assets/screenshots/verify.png)
 
@@ -65,7 +65,9 @@ pay: client signs EIP-3009 for (file, hash, payee) ─────────�
 receipt ─────────────────────────────► receipt revision on Walrus, checked against the Arc tx
 ```
 
-`verify()` is `snapshot()` (all network reads, Arc and Walrus in parallel) plus `evaluate()` (pure). That split is what makes the 44 SDK tests possible: each one tampers with a real snapshot and asserts which checks fail.
+`verify()` is `snapshot()` (all network reads, Arc and Walrus in parallel) plus `evaluate()` (pure). That split is what makes the SDK tests possible: each one tampers with a real snapshot and asserts which checks fail.
+
+`overview(company)` is the same idea for a whole company: it lists every invoice the company published on Walrus, reads every pin and journal on Arc in one Multicall3 request, and reconciles them. An invoice on Walrus that Arc never pinned (how a stolen staff key shows up), a queued payee change, a freeze, or a payment without its receipt each become an alert. `summarize()` is pure and tested the same way.
 
 ## Evidence
 
@@ -91,7 +93,7 @@ Running your own company (publishing, the console, the demo payer) needs funded 
 ## What is real, what is not
 
 - **Real:** every Walrus write and read, every Arc transaction, the Sui provenance check, the attacks in the console and in `docs/e2e.md`, and receipts written back to Walrus.
-- **Demo setup:** Brindlemoor Title & Escrow is a fictional company. Amounts are test USDC (7.00 instead of a real down payment). The payee cooldown is 60 seconds instead of 24 hours. The registry's "verified" flag is set by our own operator key.
+- **Demo setup:** Brindlemoor Title & Escrow is a fictional company. Amounts are test USDC (7.00 instead of a real down payment). The payee cooldown is 60 seconds instead of 24 hours. The registry's "verified" flag is set by our own operator key. Eight demo invoices (BT-2026-1187 to 1194) are opened ahead of time, and every page hands a visitor the first one nobody has paid, so one judge paying never leaves the next a settled invoice.
 - **Local only:** the demo payer account and card checkout run on the local demo server, which holds the keys. The hosted pages verify for real but pay only from the visitor's own wallet.
 - **Card checkout not proven end to end:** Circle's sandbox checkout opens on the invoice with USDC on Arc preselected, but its sandbox identity check rejected our test details, so no card purchase has reached Arc. Funding from another chain over CCTP is proven live (see Evidence).
 - **Not built yet:** Seal encryption. On mainnet the read path, a signed payment and a receipt are proven; the attack matrix and the evaluation run on testnet, where failing on purpose costs nothing.
