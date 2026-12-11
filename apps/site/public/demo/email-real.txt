@@ -1,12 +1,12 @@
 From: Dana Whitfield <dana@brindlemoor.example>
-Subject: Closing on 14 Elm Street (BT-2026-1184): cash to close
+Subject: Closing on 14 Elm Street (BT-2026-1185): cash to close
 
 Hi Maria,
 
 Congratulations, we're on track to close Friday! Your cash to close is $7.00 (USDC).
 
 Please pay through Pinwire to our escrow:
-  File: BT-2026-1184
+  File: BT-2026-1185
   Escrow contract: 0x521ebcab0aeea97f5775f5a4ccd59baf957f9f83
   Payee: 0xDb2B42D181EcB780DAd9847A150f315e67827c53
 
