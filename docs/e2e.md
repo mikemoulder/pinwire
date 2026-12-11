@@ -3,29 +3,29 @@
 `npm run e2e` runs every attack and defence against Arc testnet and Walrus testnet on a
 fresh file, and after each step asserts exactly which checks a buyer's Verify fails.
 
-- File: `E2E-20261210-USJG` on PinnedPay [`0x521ebcab0aeea97f5775f5a4ccd59baf957f9f83`](https://explorer.testnet.arc.io/address/0x521ebcab0aeea97f5775f5a4ccd59baf957f9f83)
-- Run: 2026-12-10 19:44 UTC, 311 s in total
+- File: `E2E-20261211-7Y0A` on PinnedPay [`0x521ebcab0aeea97f5775f5a4ccd59baf957f9f83`](https://explorer.testnet.arc.io/address/0x521ebcab0aeea97f5775f5a4ccd59baf957f9f83)
+- Run: 2026-12-11 08:31 UTC, 411 s in total
 - Result: **16 of 16 steps as expected**
-- Signed payment final on Arc in 780 ms ([transaction](https://explorer.testnet.arc.io/tx/0xec1c836d08415d0a84f820f49c7a973b44a8374463b32ea39769e286cfa290b6))
+- Signed payment final on Arc in 776 ms ([transaction](https://explorer.testnet.arc.io/tx/0xf045595964ef4647b32631d87c8f0e101ff07ed0446a3ca94ac010e6619f5d37))
 
 | # | Step | Time | Expected failing checks | Observed | Transactions |
 |---|---|---|---|---|---|
-| 1 | Staff publishes, admin pins | 35.6 s | none | as expected | [Sui](https://suiscan.xyz/testnet/tx/BTEzEzHsqKTKfwgh7uHND8mXPiJm9PuxyzqkpMrJtaiu) [Arc](https://explorer.testnet.arc.io/tx/0xcb0b67171698d00072b00dfbcdc0f13483e5c33d41a03cfa40710f5e2a61669e) |
-| 2 | Stolen staff key writes a forged revision | 30.9 s | fingerprint, payee | as expected | [Sui](https://suiscan.xyz/testnet/tx/ASA4EXVXQcBydgW9iKMZYm64JHN1fUNdDL57vQxWLiBB) |
-| 3 | Owner revokes the staff key | 1.9 s | author, fingerprint, payee | as expected | [Sui](https://suiscan.xyz/testnet/tx/DFpHVBV5iTJP9LirpdQftkNWFstVN2HvKkuqLvK1D84L) |
-| 4 | Owner restores the instructions | 35.7 s | none | as expected | [Sui](https://suiscan.xyz/testnet/tx/HfAcksJ5jdSUiXyHaGNhzNsgZZZTKmWU74BCEZHJ72AB) [Arc](https://explorer.testnet.arc.io/tx/0x7d20547dc789f95035c9e9aff806db63adaafb78e08c26f44dbd1fc9743b2eab) |
-| 5 | Stolen admin key queues a new payee | 35.2 s | fingerprint, payee, pending | as expected | [Sui](https://suiscan.xyz/testnet/tx/8UE9PDykJZJKmFgBAVnPU55KUCMmRifh4PYGGMntbNMx) [Arc](https://explorer.testnet.arc.io/tx/0x359bdd4f27f101c8857861b289ebaa53219728000490d2c3bb1053f4fed5f9e3) |
-| 6 | Guardian vetoes the change and freezes | 10.1 s | fingerprint, frozen, payee | as expected | [Arc](https://explorer.testnet.arc.io/tx/0x696ce20c5a2cea55eaa31ee584906565f1d7c58cd529f0eddd701068a0721613) [Arc](https://explorer.testnet.arc.io/tx/0x31334201d426227a7c3df4c180a42c0f701eb7138bf125ad1a32d656bc52f5cb) |
-| 7 | Owner restores while frozen | 35.8 s | frozen | as expected | [Sui](https://suiscan.xyz/testnet/tx/6XZrKQ47f2XErGqg7Ht1EUNMeKGGra2jJy62ynrTiUFS) [Arc](https://explorer.testnet.arc.io/tx/0xcbf85a762058dbe2006c5cf7f51cf310c151c0110586d60b313b11a9401e0ec4) |
-| 8 | Admin key cannot lift the freeze | 1.5 s | frozen | as expected |  |
-| 9 | Guardian lifts the freeze | 6.0 s | none | as expected | [Arc](https://explorer.testnet.arc.io/tx/0x4f0356bc131d57c56bc7b929680cbb168877b899904ae4e249856a6ffa8178f3) |
-| 10 | Stolen admin key proposes a takeover | 5.6 s | control | as expected | [Arc](https://explorer.testnet.arc.io/tx/0x9f210c38502d95d04621c48893bf2a76e373c1f1cffced9718eb91bd263a3815) |
-| 11 | Guardian blocks the takeover | 5.9 s | none | as expected | [Arc](https://explorer.testnet.arc.io/tx/0x7dd685caa99dd9e714cd2b731749f5187d1887a49fee64944cf3d91164db0127) |
-| 12 | Buyer signs, title company relays 0.01 USDC | 3.1 s | none | as expected | [Arc](https://explorer.testnet.arc.io/tx/0xec1c836d08415d0a84f820f49c7a973b44a8374463b32ea39769e286cfa290b6) |
-| 13 | A signature for a superseded document is refused | 36.7 s | none | as expected | [Sui](https://suiscan.xyz/testnet/tx/EckNWow6eJW93ZDVjMCn7FzL1rq2jfAqUPkEERPzb3qQ) [Arc](https://explorer.testnet.arc.io/tx/0x1fa636dc2d4890049cbe188cef1be3b05d9056f3cd8ce45c2d913b3db97f9f78) |
-| 14 | Watcher issues the receipt on Walrus | 32.5 s | none | as expected | [Arc](https://explorer.testnet.arc.io/tx/0xec1c836d08415d0a84f820f49c7a973b44a8374463b32ea39769e286cfa290b6) |
-| 15 | A forged receipt on Walrus is caught | 32.4 s | receipts | as expected | [Sui](https://suiscan.xyz/testnet/tx/5QUeTuYoQa9MFdL6dANAcdGQR9Y1VWvdPtsqoBpD4FCe) |
-| 16 | Owner issues a new staff key | 2.4 s | receipts | as expected | [Sui](https://suiscan.xyz/testnet/tx/2mpGb9ex4E1XLw34XbMDRyqjKEAQYSQDLu9V5XxkmvuS) |
+| 1 | Staff publishes, admin pins | 38.1 s | none | as expected | [Sui](https://suiscan.xyz/testnet/tx/9QLW9zRwxzn6N9NZK5ETJJ7L9tte6hwarmt15M2PVQGT) [Arc](https://explorer.testnet.arc.io/tx/0x77beefa164bde888c33119f2bda3f02ff906354d5ce7c26b4ff9af282113a153) |
+| 2 | Stolen staff key writes a forged revision | 31.7 s | fingerprint, payee | as expected | [Sui](https://suiscan.xyz/testnet/tx/GGbfqWTgScpgg4wvdKTgdY8RYrftUo7uR2da8fwHLCm) |
+| 3 | Owner revokes the staff key | 2.1 s | author, fingerprint, payee | as expected | [Sui](https://suiscan.xyz/testnet/tx/CHMYNps5YX4kuGiqWUF38qyzeEeE7nwwwnH89bLkrgZf) |
+| 4 | Owner restores the instructions | 36.7 s | none | as expected | [Sui](https://suiscan.xyz/testnet/tx/Fs9UZDoEc6WACxpkp6cAEtu6sR5JHdi8xg33s9x48mLz) [Arc](https://explorer.testnet.arc.io/tx/0xe2d2630f73021c2527ada0abf478f433057b03e0702cbc4057d159a09dbd62ec) |
+| 5 | Stolen admin key queues a new payee | 37.3 s | fingerprint, payee, pending | as expected | [Sui](https://suiscan.xyz/testnet/tx/9CvFwLGkjex7US3PgNaMhNsnEZ1NNizYn3Yrza8a6Hxm) [Arc](https://explorer.testnet.arc.io/tx/0x39fb06a05209539f67d6c98344486b38fa4351becd883412e951103dc60cf739) |
+| 6 | Guardian vetoes the change and freezes | 9.7 s | fingerprint, frozen, payee | as expected | [Arc](https://explorer.testnet.arc.io/tx/0xe3978d96bf36411d4751d89473ae219ac00ddafbacba814d23a226a1937244da) [Arc](https://explorer.testnet.arc.io/tx/0x880906d9607d0ecfca3ab80a3fc9ddc4a5ee596fb14185d0f0111bfd3f1a909d) |
+| 7 | Owner restores while frozen | 35.9 s | frozen | as expected | [Sui](https://suiscan.xyz/testnet/tx/4qQFWmUcScBYygpjNYRAiCV4cM1abuoU3Yxu4FBiXsYA) [Arc](https://explorer.testnet.arc.io/tx/0xb3c3f41f43ad1c471ec52f1563e46ddbe638a8baeceb998ea5808c85927c4d31) |
+| 8 | Admin key cannot lift the freeze | 0.7 s | frozen | as expected |  |
+| 9 | Guardian lifts the freeze | 5.2 s | none | as expected | [Arc](https://explorer.testnet.arc.io/tx/0xa5d2b784e91e5fdcf0abed19fd2848b5ec9b3d5ce7ab19927cab2f58ab075494) |
+| 10 | Stolen admin key proposes a takeover | 5.2 s | control | as expected | [Arc](https://explorer.testnet.arc.io/tx/0xeef1db0852966d6d45b8e7682f12cf33c027b3fba7945b9528b18c9336c2bfcd) |
+| 11 | Guardian blocks the takeover | 5.7 s | none | as expected | [Arc](https://explorer.testnet.arc.io/tx/0x9fbbf165daf0fef50f53e8df97e3084152a440ba7eb9fb1cebccfcdc1c3bb025) |
+| 12 | Buyer signs, title company relays 0.01 USDC | 2.5 s | none | as expected | [Arc](https://explorer.testnet.arc.io/tx/0xf045595964ef4647b32631d87c8f0e101ff07ed0446a3ca94ac010e6619f5d37) |
+| 13 | A signature for a superseded document is refused | 36.9 s | none | as expected | [Sui](https://suiscan.xyz/testnet/tx/JEHqgdhCSbX5gJF7KcN39xKbc3kKFJrcSvU9psS81TzA) [Arc](https://explorer.testnet.arc.io/tx/0x487bb735be03278539e444c0b078a5db11f6de62519a0ec6d4c7e55a985cb8c9) |
+| 14 | Watcher issues the receipt on Walrus | 130.1 s | none | as expected | [Arc](https://explorer.testnet.arc.io/tx/0xf045595964ef4647b32631d87c8f0e101ff07ed0446a3ca94ac010e6619f5d37) [Arc](https://explorer.testnet.arc.io/tx/0x8338363f9533a6d934d183e872d29f1062a877bb2d60e5f239567e5017cf45a5) [Arc](https://explorer.testnet.arc.io/tx/0x41c3672132b78b5406faa3d2b96ede31444776afab4fb9094dfa4b20ed3948cd) [Arc](https://explorer.testnet.arc.io/tx/0x90492fb92a3c7905346b357c2cde19b21647d7bced04bd074ba3f7cf5d86ca75) |
+| 15 | A forged receipt on Walrus is caught | 32.1 s | receipts | as expected | [Sui](https://suiscan.xyz/testnet/tx/EENku9vdd1ychdKEm3T17t3y54FuoPz5SxC4ewmKqcR1) |
+| 16 | Owner issues a new staff key | 1.7 s | receipts | as expected | [Sui](https://suiscan.xyz/testnet/tx/Hdc42jLSrFdo9UMNcfRKAY8gM7jKsfHKQZYmXxcqVeAZ) |
 
 Times include the step's own transactions and a full re-verify of both chains. Steps that
 write to Walrus take longer because the blob is stored before the revision is published.
