@@ -262,7 +262,9 @@ export async function publishProvenance(ctx: MorseCtx, blobObjectIds: string[], 
     for (const tx of body.data?.[`b${i}`]?.nodes ?? []) {
       // non-MoveCall commands (SplitCoins, TransferObjects) come back as empty objects
       const calls = (tx.kind?.commands?.nodes ?? []).flatMap((c) => (c?.function ? [`${c.function.module.name}::${c.function.name}`] : []));
-      if (!calls.some((c) => c.startsWith("publication::publish"))) continue;
+      // a revision of an existing entry is a publish_* call; a new entry (revision 0) is created
+      // by add_entry_to_collection, in the same transaction that certifies its blob
+      if (!calls.some((c) => /^publication::(publish|add_entry)/.test(c))) continue;
       const cap = (tx.kind?.inputs?.nodes ?? []).find((n) => n?.object?.asMoveObject?.contents.type.repr.endsWith("::publication::PublisherCap"));
       if (!cap?.object) continue;
       out.set(id, { publisherCapId: cap.object.address, sender: tx.sender.address, publishedAt: new Date(tx.effects.timestamp), digest: tx.digest });

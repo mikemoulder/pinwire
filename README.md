@@ -63,7 +63,7 @@ pay: client signs EIP-3009 for (file, hash, payee) ─────────�
 receipt ─────────────────────────────► receipt revision on Walrus, checked against the Arc tx
 ```
 
-`verify()` is `snapshot()` (all network reads, Arc and Walrus in parallel) plus `evaluate()` (pure). That split is what makes the 40 SDK tests possible: each one tampers with a real snapshot and asserts which checks fail.
+`verify()` is `snapshot()` (all network reads, Arc and Walrus in parallel) plus `evaluate()` (pure). That split is what makes the 41 SDK tests possible: each one tampers with a real snapshot and asserts which checks fail.
 
 ## Evidence
 
@@ -77,7 +77,7 @@ receipt ────────────────────────
 ```bash
 git clone https://github.com/mikemoulder/pinwire && cd pinwire
 npm install
-npm run test:sdk          # 40 tests over tampered snapshots, no network, no keys
+npm run test:sdk          # 41 tests over tampered snapshots, no network, no keys
 npm run test:contracts    # Foundry unit, fuzz and invariant tests
 cd apps/site && npx vite  # Pinwire site and Verify on http://localhost:5190, reads testnet, no keys
 ```

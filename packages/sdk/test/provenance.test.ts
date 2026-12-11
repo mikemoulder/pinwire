@@ -110,3 +110,37 @@ test("a publish transaction sent by someone other than the revision's author is 
     restore();
   }
 });
+
+test("a new entry's first revision is traced to its cap too (add_entry_to_collection)", async () => {
+  // found live: a fresh invoice is created by certify_blob + add_entry_to_collection in one
+  // transaction, and was failing closed because only publish_* calls were recognised
+  const blob = "0x0000000000000000000000000000000000000000000000000000000000000c03";
+  const at = "2026-12-11T07:50:00Z";
+  const restore = withIndexer(() =>
+    Response.json({
+      data: {
+        b0: {
+          nodes: [
+            { digest: "reg", sender: { address: STAFF }, effects: { timestamp: at }, kind: { inputs: { nodes: [] }, commands: { nodes: [{ function: { name: "register_blob", module: { name: "system" } } }] } } },
+            {
+              digest: "new-entry",
+              sender: { address: STAFF },
+              effects: { timestamp: at },
+              kind: {
+                inputs: { nodes: [obj(blob, "0x3::blob::Blob"), obj(NEW_CAP, `${PKG}::publication::PublisherCap`)] },
+                commands: { nodes: [{ function: { name: "certify_blob", module: { name: "system" } } }, { function: { name: "add_entry_to_collection", module: { name: "publication" } } }] },
+              },
+            },
+          ],
+        },
+      },
+    }),
+  );
+  try {
+    const prov = await publishProvenance(fakeCtx(), [blob]);
+    assert.equal(prov.get(blob)?.publisherCapId, NEW_CAP);
+    assert.equal(prov.get(blob)?.digest, "new-entry");
+  } finally {
+    restore();
+  }
+});
