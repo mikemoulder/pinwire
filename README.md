@@ -17,7 +17,7 @@ That scam cost US home buyers $173.6M in 2024 and $275.1M in 2025 (FBI IC3). Sta
 ## What we built
 
 1. **An SDK any company can drop in** (`pinwire-sdk`). The company publishes each invoice's payment instructions to Walrus through Morse, and pins the document's sha256 fingerprint and payee on Arc in its own `PinnedPay` contract.
-2. **A normal invoice page for clients who have never touched crypto** ([Brindlemoor /pay](https://brindlemoor.pages.dev/pay/)). The client looks up the invoice by number and last name. The page runs the Pinwire checks, then lets them pay by card or Apple Pay through Circle's checkout. A pasted email can be checked against the invoice ("This email did not come from us").
+2. **A normal invoice page for clients who have never touched crypto** ([Brindlemoor /pay](https://brindlemoor.pages.dev/pay/)). The client looks up the invoice by number and last name. The page runs the Pinwire checks before showing a pay button, and again right before paying. Payment is by card or Apple Pay through Circle's checkout, or from a demo account on the local server (see What is real). A pasted email can be checked against the invoice ("This email did not come from us").
 3. **Pinwire Verify** ([pinwire.pages.dev/verify](https://pinwire.pages.dev/verify/?company=brindlemoor&file=demo)): the independent checker on Pinwire's own domain, showing every check, for clients who want to see the evidence or pay from their own wallet.
 4. **A staff console** that runs the attacks live: a stolen staff key, a stolen admin key, a forged receipt, a payee change, a takeover attempt. Its **All closings** view ([read only](https://brindlemoor.pages.dev/console/#books)) is the company's books: every invoice, payment and receipt, with alerts, read straight from both chains. There is no Pinwire account and no database behind it; a company's account is its own registry entry, contract and publishing keys.
 
@@ -83,7 +83,7 @@ receipt ────────────────────────
 ```bash
 git clone https://github.com/mikemoulder/pinwire && cd pinwire
 npm install
-npm run test:sdk          # 44 tests over tampered snapshots, no network, no keys
+npm run test:sdk          # 49 tests over tampered snapshots, no network, no keys
 npm run test:contracts    # Foundry unit, fuzz and invariant tests
 cd apps/site && npx vite  # Pinwire site and Verify on http://localhost:5190, reads testnet, no keys
 ```
@@ -97,6 +97,16 @@ Running your own company (publishing, the console, the demo payer) needs funded 
 - **Local only:** the demo payer account and card checkout run on the local demo server, which holds the keys. The hosted pages verify for real but pay only from the visitor's own wallet.
 - **Card checkout not proven end to end:** Circle's sandbox checkout opens on the invoice with USDC on Arc preselected, but its sandbox identity check rejected our test details, so no card purchase has reached Arc. Funding from another chain over CCTP is proven live (see Evidence).
 - **Not built yet:** Seal encryption. On mainnet the read path, a signed payment and a receipt are proven; the attack matrix and the evaluation run on testnet, where failing on purpose costs nothing.
+
+## Business model
+
+The SDK stays open, because adoption is what makes a payment email checkable. Pinwire charges for the part a company cannot do for itself: being trusted.
+
+- **Verified-company subscription.** The registry's verified flag is the product. Pinwire checks a title company against state licensing and insurance records, re-checks it yearly, and handles key recovery and disputes.
+- **Per-closing fee.** A few dollars a closing for the hosted Verify page, longer Walrus storage, receipts and alerts. The measured cost of a pin is under a cent (see Limitations).
+- **Integrations.** Pinwire inside the closing software title companies already use, licensed per seat.
+
+Pinwire never takes a cut of the payment and never holds it: that would put us in the middle, which is exactly what the design avoids.
 
 ## Limitations and next
 

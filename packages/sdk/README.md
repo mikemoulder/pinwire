@@ -17,7 +17,7 @@ const pinwire = new Pinwire({
   registry: "0xc8f327b3cc9d007f347f1a46188bd12f272b2cda", // the Pinwire registry on Arc testnet
 });
 
-const v = await pinwire.verify({ company: "brindlemoor", fileNo: "BT-2026-1185" });
+const v = await pinwire.verify({ company: "brindlemoor", fileNo: "BT-2026-1187" });
 v.ok;          // true only when every check passes
 v.checks;      // [{ id, label, status: "pass" | "fail" | "warn", detail }]
 v.payable;     // { amount, payTo, payContract, docHash, ... } when it is safe to pay
@@ -31,7 +31,7 @@ Reads go to the public Arc and Sui endpoints and retry with backoff when refused
 ## Check an email someone received
 
 ```ts
-const v = await pinwire.verify({ company: "brindlemoor", fileNo: "BT-2026-1185", pastedEmail: text });
+const v = await pinwire.verify({ company: "brindlemoor", fileNo: "BT-2026-1187", pastedEmail: text });
 v.checks.filter((c) => c.id.startsWith("email-"));  // address, file number, pressure tactics
 ```
 
@@ -57,10 +57,22 @@ await pinwire.publishInstructions(session, arcAdminWallet, { publicationId, publ
 
 This stores the instructions on Walrus and pins their fingerprint and payee on Arc in one call. A payee change waits out the contract's cooldown in public, and the company's guardian key can veto it.
 
+## See every invoice (company side)
+
+```ts
+const books = await pinwire.overview("brindlemoor");
+books.totals    // open and paid files, USDC due and received
+books.files     // each invoice: status, paid, due, revision, receipts, pending payee
+books.payments  // every payment on Arc, newest first, with its receipt status on Walrus
+books.alerts    // published but never pinned, payee change queued, frozen, payment without receipt
+```
+
+No keys and no account: it reads the company's invoice list on Walrus and every pin and journal on Arc (one Multicall3 request), then reconciles the two. The same call works for an auditor or a lender.
+
 ## More
 
 - Source, contracts and the live attack run: https://github.com/mikemoulder/pinwire
 - Docs: https://pinwire.pages.dev/docs/
 - Try it: https://brindlemoor.pages.dev/pay/
 
-Testnet only so far (Arc testnet, Walrus testnet). MIT licence.
+Runs on Arc testnet and Walrus testnet, and on Arc mainnet and Walrus mainnet (`{ sui: "mainnet", arc: "arc-mainnet" }`). MIT licence.
