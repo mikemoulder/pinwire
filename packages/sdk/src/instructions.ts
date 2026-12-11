@@ -53,7 +53,17 @@ export interface EmailFindings {
   amounts: string[];            // dollar amounts mentioned
   urgencyFlags: string[];       // classic pressure phrases
   bankDetails: boolean;         // mentions routing/account numbers (off-chain redirect attempt)
+  otherChains: { chain: string; address: string }[]; // payment addresses on chains Pinwire never pays on
 }
+
+// Addresses on other chains are a redirect by definition: pinned instructions only pay on Arc.
+// Each pattern needs digits and letters, so ordinary words and file numbers do not match.
+const OTHER_CHAINS: [string, RegExp][] = [
+  ["Bitcoin", /\b(bc1[ac-hj-np-z02-9]{25,62}|[13][a-km-zA-HJ-NP-Z1-9]{25,34})\b/g],
+  ["Tron", /\bT[1-9A-HJ-NP-Za-km-z]{33}\b/g],
+  ["Solana", /\b[1-9A-HJ-NP-Za-km-z]{32,44}\b/g],
+];
+const looksLikeKey = (s: string) => /\d/.test(s) && /[a-z]/.test(s) && /[A-Z]/.test(s);
 
 const URGENCY = [
   /updated (wire|payment|wiring) instructions/i,
@@ -70,5 +80,15 @@ export function scanEmail(text: string): EmailFindings {
   const amounts = [...new Set(text.match(/\$\s?[\d,]+(?:\.\d{2})?/g) ?? [])];
   const urgencyFlags = URGENCY.filter((r) => r.test(text)).map((r) => text.match(r)![0]);
   const bankDetails = /(routing|aba|iban|swift|account (number|no\.?|#))/i.test(text);
-  return { addresses, fileNos, amounts, urgencyFlags, bankDetails };
+  const evmFree = text.replace(/0x[a-fA-F0-9]{40}/g, " ");
+  const seen = new Set<string>();
+  const otherChains: EmailFindings["otherChains"] = [];
+  for (const [chain, re] of OTHER_CHAINS)
+    for (const m of evmFree.matchAll(re)) {
+      const address = m[0];
+      if (seen.has(address) || (chain !== "Bitcoin" && !looksLikeKey(address)) || (chain === "Bitcoin" && !address.startsWith("bc1") && !looksLikeKey(address))) continue;
+      seen.add(address);
+      otherChains.push({ chain, address });
+    }
+  return { addresses, fileNos, amounts, urgencyFlags, bankDetails, otherChains };
 }

@@ -442,7 +442,15 @@ export function evaluate(s: Snapshot): Evaluation {
   if (email) {
     const allowed = new Set([lower(pin.active.payTo), lower(company.payContract)]);
     const bad = email.addresses.filter((x) => !allowed.has(lower(x)));
-    if (email.addresses.length === 0) {
+    const other = email.otherChains ?? [];
+    if (other.length) {
+      add(
+        "email-address",
+        "Email matches pinned instructions",
+        "fail",
+        `This email asks you to pay to a ${[...new Set(other.map((o) => o.chain))].join(" or ")} address (${short(other[0].address)}). The pinned instructions only accept payment through Arc.`,
+      );
+    } else if (email.addresses.length === 0) {
       add(
         "email-address",
         "Email matches pinned instructions",
