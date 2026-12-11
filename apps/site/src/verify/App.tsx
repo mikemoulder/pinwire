@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createWalletClient, custom } from "viem";
 import { aggregatorUrl, arcExplorerAddress, arcExplorerTx, usdc, type Check, type VerifyResult } from "pinwire-sdk";
-import { MAINNET, config, demoFile, demoWalletAvailable, otherNetworkHref, follows, pinwire, short, usd, type Followed } from "./lib";
+import { MAINNET, config, demoFile, demoWalletAvailable, otherNetworkHref, readError, follows, pinwire, short, usd, type Followed } from "./lib";
 import * as I from "./icons";
 import { FundPanel } from "./Fund";
 
@@ -60,10 +60,14 @@ export function App() {
         </a>
         <span className="vf-bar__app">Verify</span>
         <span className="vf-bar__sp" />
-        <a className="vf-net" href={otherNetworkHref} title={`Networks this page reads. Switch to ${MAINNET ? "testnet" : "mainnet"}`}>
-          <span className="vf-net__dot" />
-          {MAINNET ? "Arc mainnet · Walrus mainnet" : "Arc testnet · Walrus testnet"}
-        </a>
+        <nav className="vf-net" aria-label="Network">
+          <span className="vf-net__dot" aria-hidden="true" />
+          <span className="vf-net__name">Arc + Walrus</span>
+          <span className="vf-seg">
+            <a href={MAINNET ? otherNetworkHref : "/verify/"} aria-current={MAINNET ? undefined : "page"} title="Test money: the demo invoices and the attacks">Testnet</a>
+            <a href={MAINNET ? "/verify/?net=mainnet" : otherNetworkHref} aria-current={MAINNET ? "page" : undefined} title="Real USDC on Arc mainnet, documents on Walrus mainnet">Mainnet</a>
+          </span>
+        </nav>
         <a className="vf-bar__link" href="/docs/buyers.html">How it works</a>
         <ThemeToggle />
       </header>
@@ -128,7 +132,7 @@ function FollowScreen({
   const [fileNo, setFileNo] = useState(invite?.fileNo ?? "");
   const [demo, setDemo] = useState(config.demo.fileNo);
   useEffect(() => void demoFile().then(setDemo), []);
-  const [state, setState] = useState<{ kind: "idle" | "checking" } | { kind: "error"; msg: string } | { kind: "found"; name: string; verified: boolean }>({ kind: "idle" });
+  const [state, setState] = useState<{ kind: "idle" | "checking" } | { kind: "error"; msg: string; detail?: string } | { kind: "found"; name: string; verified: boolean }>({ kind: "idle" });
 
   const look = useCallback(async (slug: string) => {
     setState({ kind: "checking" });
@@ -137,7 +141,7 @@ function FollowScreen({
       setState({ kind: "found", name: c.slug, verified: c.verified });
       return c;
     } catch (e) {
-      setState({ kind: "error", msg: (e as Error).message });
+      setState({ kind: "error", ...readError(e) });
       return null;
     }
   }, []);
@@ -184,7 +188,10 @@ function FollowScreen({
         {state.kind === "error" && (
           <div className="vf-resolve is-bad">
             <I.CircleX />
-            <span>{state.msg}</span>
+            <span>
+              {state.msg}
+              {state.detail && <ErrDetail text={state.detail} />}
+            </span>
           </div>
         )}
         <div className="vf-form__row">
@@ -230,7 +237,7 @@ function FileScreen({
   const [email, setEmail] = useState("");
   const [checked, setChecked] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
+  const [err, setErr] = useState<{ msg: string; detail?: string } | null>(null);
   const [ms, setMs] = useState<number | null>(null);
   const [pay, setPay] = useState<Pay>({ kind: "idle" });
   const [now, setNow] = useState(Date.now());
@@ -254,7 +261,7 @@ function FileScreen({
         if (!quiet) setMs(performance.now() - t0);
         onVerdict(keyOf(f), r.ok ? "safe" : "stop");
       } catch (e) {
-        if (mine === seq.current) setErr((e as Error).message);
+        if (mine === seq.current) setErr(readError(e));
       } finally {
         if (mine === seq.current) setBusy(false);
       }
@@ -378,7 +385,12 @@ function FileScreen({
             </div>
             {ms !== null && verdict !== "checking" && <span className="vf-verdict__ms">{(ms / 1000).toFixed(1)} s</span>}
           </div>
-          {err && <div className="vf-err">{err}</div>}
+          {err && (
+            <div className="vf-err">
+              {err.msg}
+              {err.detail && <ErrDetail text={err.detail} />}
+            </div>
+          )}
 
           <div className="vf-card">
             <label className="vf-card__head" htmlFor="email">
@@ -623,5 +635,15 @@ function ThemeToggle() {
     <button className="theme-toggle" type="button" data-theme-toggle aria-label={`Switch to ${next} theme`}>
       {theme === "dark" ? <I.Sun /> : <I.Moon />}
     </button>
+  );
+}
+
+/** The raw error behind a plain sentence, for whoever wants it. */
+function ErrDetail({ text }: { text: string }) {
+  return (
+    <details className="vf-errdetail">
+      <summary>Details</summary>
+      <code>{text}</code>
+    </details>
   );
 }

@@ -12,8 +12,15 @@ body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--f
 .vf-bar__sp, .vf-sp { flex: 1; }
 .vf-net { display: inline-flex; align-items: center; gap: 8px; font: 12px/1 var(--font-mono); color: var(--muted); }
 .vf-net__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px var(--ok-bg); }
-a.vf-net { text-decoration: none; }
-a.vf-net:hover { color: var(--ink); }
+.vf-net__name { white-space: nowrap; }
+/* the network switch: two segments, the current one filled, so it reads as a control and not a label */
+.vf-seg { display: inline-flex; padding: 2px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
+.vf-seg a { padding: 5px 10px; border-radius: 999px; color: var(--muted); text-decoration: none; font: 12px/1 var(--font-mono); }
+.vf-seg a:hover { color: var(--ink); }
+.vf-seg a[aria-current="page"] { background: var(--ink); color: var(--bg); }
+.vf-errdetail { margin-top: 6px; font-size: 12px; opacity: .8; }
+.vf-errdetail summary { cursor: pointer; }
+.vf-errdetail code { display: block; margin-top: 6px; max-height: 160px; overflow: auto; white-space: pre-wrap; word-break: break-all; font: 11px/1.4 var(--font-mono); }
 .vf-bar__link { font-size: 14px; color: var(--ink); }
 
 .vf-body { flex: 1; display: grid; grid-template-columns: 264px minmax(0, 1fr); }
@@ -138,7 +145,8 @@ a.vf-net:hover { color: var(--ink); }
   .vf-rail { border-right: 0; border-bottom: 1px solid var(--line); }
   .vf-rail__foot { display: none; }
   .vf-main { padding: 20px 16px 48px; }
-  .vf-net { display: none; }
+  .vf-net__name, .vf-net__dot, .vf-bar__link { display: none; }
+  .vf-seg a { padding: 5px 8px; }
 }
 .vf .btn:disabled { opacity: .5; cursor: not-allowed; }
 
