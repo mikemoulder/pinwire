@@ -24,7 +24,8 @@
     "e2e": "tsx scripts/e2e.ts",
     "check": "tsx scripts/check-file.ts",
     "fund": "tsx scripts/fund.ts",
-    "pack:sdk": "node packages/sdk/scripts/pack.mjs"
+    "pack:sdk": "node packages/sdk/scripts/pack.mjs",
+    "eval": "tsx scripts/eval.ts"
   },
   "devDependencies": {
     "@circle-fin/adapter-viem-v2": "^1.20.5",

@@ -26,6 +26,8 @@ v.timings;     // per-chain read times, in ms
 
 `verify()` runs in the browser or in Node. It reads the company's registry entry, the two-way link between its Arc contract and its Morse publication, every revision of the invoice on Walrus, which staff key published each one (Sui GraphQL), the pin, any pending payee change and the freeze state on Arc. 13 checks run on every call, 3 more when you pass `pastedEmail`, and 1 more once receipts exist.
 
+Reads go to the public Arc and Sui endpoints and retry with backoff when refused. A server that verifies many invoices should pass its own endpoints: `new Pinwire({ ..., arcRpcUrl, suiRpcUrl })`.
+
 ## Check an email someone received
 
 ```ts
