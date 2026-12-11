@@ -205,18 +205,38 @@ export async function quoteFunding<A>(kit: BridgeKitLike, adapter: A, network: A
         .filter((b) => b.usdc > 0n)
         .map(async (b) => {
           try {
-            const e = await kit.estimate({
-              from: { adapter, chain: b.source.chain },
-              to: { recipientAddress: need.recipient, chain: ARC_BRIDGE_CHAIN[network], useForwarder: true },
-              amount: usdc.format(need.shortfall),
-            } as never);
-            fees[b.source.chain] = e.fees.reduce((a, f) => a + (f.amount ? usdc.parse(f.amount) : 0n), 0n);
+            const quote = async (amount: bigint) => {
+              const e = await kit.estimate({
+                from: { adapter, chain: b.source.chain },
+                to: { recipientAddress: need.recipient, chain: ARC_BRIDGE_CHAIN[network], useForwarder: true },
+                amount: usdc.format(amount),
+              } as never);
+              return e.fees.reduce((a, f) => a + (f.amount ? usdc.parse(f.amount) : 0n), 0n);
+            };
+            fees[b.source.chain] = await grossUpFee(need.shortfall, quote);
           } catch {
             /* no quote: the route is ranked without a fee and the bridge call will say why */
           }
         }),
     );
   return { need, balances, fees, routes: rankRoutes(need.shortfall, balances, (s: SourceChain) => fees[s.chain] ?? 0n), scanMs };
+}
+
+/**
+ * The fee to add so that `shortfall` still arrives. Part of the fast-transfer fee is a share of
+ * the amount burned, so a fee quoted on the shortfall is too small once it is added to the burn
+ * (found live: Base Sepolia -> Arc landed 0.000008 USDC short). Quote again at the amount that
+ * will actually be burned until the fee stops moving; it only grows, so this settles in two or
+ * three quotes.
+ */
+export async function grossUpFee(shortfall: bigint, quote: (amount: bigint) => Promise<bigint>, maxQuotes = 5): Promise<bigint> {
+  let fee = await quote(shortfall);
+  for (let i = 1; i < maxQuotes; i++) {
+    const next = await quote(shortfall + fee);
+    if (next <= fee) return fee;
+    fee = next;
+  }
+  return fee;
 }
 
 /** Bridge result steps in one shape, for logs and the UI. */

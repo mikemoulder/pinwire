@@ -7,6 +7,7 @@ import { BridgeKit } from "@circle-fin/bridge-kit";
 import {
   planFunding,
   rankRoutes,
+  grossUpFee,
   bridgeRequest,
   scanSources,
   waitForArrival,
@@ -113,4 +114,14 @@ test("waitForArrival returns once the Arc balance covers the target", async () =
   const r = await waitForArrival(ctx, BUYER, usdc.parse("7"), { intervalMs: 1, onTick: (b) => ticks.push(b) });
   assert.equal(usdc.format(r.balance), "7");
   assert.equal(ticks.length, 4);
+});
+
+test("the fee is grossed up so a fee charged on the burn still leaves the shortfall", async () => {
+  // Circle-like fee: 1.3 bps of the amount burned plus a fixed part, rounded up to base units
+  const fee = async (amount: bigint) => (amount * 13n + 99_999n) / 100_000n + 120_000n;
+  const shortfall = usdc.parse("4.737376");
+  const naive = await fee(shortfall);
+  assert.ok(shortfall + naive - (await fee(shortfall + naive)) < shortfall, "quoting on the shortfall lands short");
+  const f = await grossUpFee(shortfall, fee);
+  assert.ok(shortfall + f - (await fee(shortfall + f)) >= shortfall, "grossed-up burn delivers the whole shortfall");
 });
