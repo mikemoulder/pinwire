@@ -1,10 +1,15 @@
-// Generates every test wallet Pinwire needs and writes them to .env (gitignored).
+// Generates every wallet Pinwire needs and writes them to .env (gitignored).
 // Safe to re-run: existing keys are kept, only missing ones are created.
+//   npm run keygen                         testnet keys in .env
+//   ENV_FILE=.env.mainnet npm run keygen   mainnet keys, plus a Solana key that funds Arc over CCTP
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 
-const ENV = new URL("../.env", import.meta.url).pathname;
+const ENV_FILE = process.env.ENV_FILE ?? ".env";
+if (!/^\.env(\.[a-z]+)?$/.test(ENV_FILE)) throw new Error("ENV_FILE must be .env or .env.<name>, which git ignores");
+const ENV = new URL(`../${ENV_FILE}`, import.meta.url).pathname;
+const MAINNET = ENV_FILE === ".env.mainnet";
 const env: Record<string, string> = {};
 if (existsSync(ENV)) {
   for (const line of readFileSync(ENV, "utf8").split("\n")) {
@@ -31,11 +36,20 @@ evm("ARC_BUYER_KEY");    // Maria
 evm("ARC_ESCROW_KEY");   // title company's escrow account (the legitimate payTo)
 evm("ARC_ATTACKER_KEY"); // the fraudster's address, for the demo
 
-env.SUI_NETWORK ??= "testnet";
-env.ARC_RPC_URL ??= "https://rpc.testnet.arc.io";
-env.ARC_CHAIN_ID ??= "5042002";
+if (MAINNET && !env.SOLANA_FUNDER_KEY) {
+  // holds the USDC that is bridged to Arc; base58 64-byte secret, as Solana wallets export it
+  const { Keypair } = await import("@solana/web3.js");
+  const bs58 = (await import("bs58")).default;
+  env.SOLANA_FUNDER_KEY = bs58.encode(Keypair.generate().secretKey);
+}
+
+env.SUI_NETWORK ??= MAINNET ? "mainnet" : "testnet";
+env.ARC_NETWORK ??= MAINNET ? "arc-mainnet" : "arc-testnet";
+env.ARC_RPC_URL ??= MAINNET ? "https://rpc.mainnet.arc.io" : "https://rpc.testnet.arc.io";
+env.ARC_CHAIN_ID ??= MAINNET ? "5042" : "5042002";
 env.ARC_USDC ??= "0x3600000000000000000000000000000000000000";
 env.COOLDOWN_SECONDS ??= "60";
+if (MAINNET) env.DEMO_AMOUNT ??= "0.10";
 
 writeFileSync(ENV, Object.entries(env).map(([k, v]) => `${k}=${v}`).join("\n") + "\n", { mode: 0o600 });
 
