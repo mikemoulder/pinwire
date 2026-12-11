@@ -38,10 +38,33 @@ function directoryIndex(): Plugin {
   };
 }
 
+// The read-only Arc relay (server/rpc-relay.ts), the same code the Pages Function runs, so a
+// browser that cannot reach Arc's RPC directly still reads the chain in dev.
+function rpcRelay(): Plugin {
+  return {
+    name: "arc-rpc-relay",
+    apply: "serve",
+    configureServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        const m = req.url?.match(/^\/rpc\/([a-z-]+)\/?$/);
+        if (!m) return next();
+        const { relay } = await server.ssrLoadModule(resolve(__dirname, "../site/server/rpc-relay.ts"));
+        const chunks: Buffer[] = [];
+        for await (const c of req) chunks.push(c as Buffer);
+        const request = new Request(`http://${req.headers.host}${req.url}`, { method: req.method, headers: { "content-type": "application/json" }, body: req.method === "POST" ? Buffer.concat(chunks) : undefined });
+        const out: Response = await relay(request, m[1]);
+        res.statusCode = out.status;
+        out.headers.forEach((v, k) => res.setHeader(k, v));
+        res.end(await out.text());
+      });
+    },
+  };
+}
+
 export default defineConfig({
   root: "src",
   publicDir: "../public",
-  plugins: [react(), consoleApi(), directoryIndex()],
+  plugins: [react(), consoleApi(), directoryIndex(), rpcRelay()],
   server: { host: "127.0.0.1", port: 5180, strictPort: true, fs: { allow: [resolve(__dirname, "../..")] } },
   build: {
     outDir: "../dist",

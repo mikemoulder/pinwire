@@ -8,6 +8,7 @@ import {
   createWalletClient,
   defineChain,
   http,
+  fallback,
   parseUnits,
   formatUnits,
   type Account,
@@ -66,9 +67,17 @@ export interface ArcCtx {
   registry: `0x${string}`;
 }
 
-export function arcContext(network: ArcNetwork, registry: `0x${string}`, rpcUrl?: string): ArcCtx {
+/**
+ * The read client. `fallbackUrls` are tried in order only when the primary endpoint fails
+ * (a browser whose extension or network blocks the public RPC host, an outage); the primary
+ * stays first, so a page that can reach Arc directly always does.
+ */
+export function arcContext(network: ArcNetwork, registry: `0x${string}`, rpcUrl?: string, fallbackUrls: string[] = []): ArcCtx {
   const chain = chainFor(network);
-  return { network, chain, registry, public: createPublicClient({ chain, transport: http(rpcUrl, { retryCount: 4, retryDelay: 250 }) }) as PublicClient };
+  // with a fallback, one quick try: a blocked host should cost a moment, not every retry
+  const primary = fallbackUrls.length ? http(rpcUrl, { retryCount: 0, timeout: 5_000 }) : http(rpcUrl, { retryCount: 4, retryDelay: 250 });
+  const transport = fallbackUrls.length ? fallback([primary, ...fallbackUrls.map((u) => http(u, { retryCount: 3, retryDelay: 250 }))]) : primary;
+  return { network, chain, registry, public: createPublicClient({ chain, transport }) as PublicClient };
 }
 
 export type ArcWallet = WalletClient<Transport, Chain, Account>;

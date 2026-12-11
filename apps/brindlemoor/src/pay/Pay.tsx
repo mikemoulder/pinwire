@@ -80,7 +80,7 @@ export function Pay() {
         const reached = !bad || !/fetch|network|timeout|failed to|reach|load/i.test(bad.detail ?? "");
         console.warn("invoice lookup", r.checks.map((x) => `${x.id}:${x.status} ${x.detail ?? ""}`).join("\n"));
         if (!reached) {
-          setStep({ kind: "find", error: `We couldn't reach our payment records just now. Please try again. (${bad!.label}: ${bad!.detail})` });
+          setStep({ kind: "find", error: "We couldn't reach our payment records just now. Please try again in a few seconds." });
           return;
         }
       }
@@ -92,7 +92,8 @@ export function Pay() {
       setStep({ kind: "invoice" });
       history.replaceState(null, "", `?invoice=${encodeURIComponent(r.instructions.fileNo)}&name=${encodeURIComponent(who.trim())}`);
     } catch (e) {
-      setStep({ kind: "find", error: `We couldn't reach our payment records just now. Please try again. (${(e as Error).message})` });
+      console.warn("invoice lookup failed", e);
+      setStep({ kind: "find", error: "We couldn't reach our payment records just now. Please try again in a few seconds." });
     }
   }
 

@@ -16,18 +16,38 @@ export const config = {
 /** The same page on the other network. */
 export const otherNetworkHref = MAINNET ? "/verify/" : "/verify/?net=mainnet";
 
-export const pinwire = new Pinwire({ sui: config.sui, arc: config.arc, registry: config.registry });
+// Arc first, directly; the same-origin read-only relay (functions/rpc) only when that fails
+export const pinwire = new Pinwire({ sui: config.sui, arc: config.arc, registry: config.registry, arcRpcFallbackUrls: [`/rpc/${config.arc}`] });
 
 /**
  * The demo invoice to offer: the first one in the pool nobody has paid yet, so a judge never
  * lands on an invoice the previous judge settled. Without a pool, the deployment's own file.
  */
 let demoPick: Promise<string> | null = null;
+const demoFallback = () => config.demo.pool[0] ?? config.demo.fileNo;
 export const demoFile = () =>
   (demoPick ??= pinwire
     .firstOpen(config.demo.company, config.demo.pool)
-    .then((f) => f ?? config.demo.fileNo)
-    .catch(() => config.demo.fileNo));
+    .then((f) => f ?? demoFallback())
+    .catch(() => {
+      demoPick = null; // a failed read is not an answer: the next call asks the chain again
+      return demoFallback();
+    }));
+
+/**
+ * A read failure, said for a buyer. Network and RPC failures (viem's "HTTP request failed",
+ * "Failed to fetch", a rate limit) are the network's fault, not the file's, and the raw request
+ * means nothing to a buyer, so they become one sentence; `detail` keeps the original for anyone
+ * who opens it. Anything else (an unknown company, a missing file) is shown as its first line.
+ */
+export function readError(e: unknown): { msg: string; detail?: string } {
+  const raw = e instanceof Error ? e.message : String(e);
+  const net = MAINNET ? "Arc mainnet" : "Arc testnet";
+  if (/HTTP request failed|Failed to fetch|NetworkError|fetch failed|status(?: code)?:? ?(429|5\d\d)|rate limit|timed? ?out|Load failed/i.test(raw))
+    return { msg: `Couldn't reach ${net} just now. That is the network, not your file: try again in a few seconds.`, detail: raw };
+  const first = raw.split("\n")[0].replace(/\s*Raw Call Arguments:.*$/s, "").trim();
+  return first.length > 240 ? { msg: first.slice(0, 240) + "…", detail: raw } : { msg: first };
+}
 
 // The files a buyer follows live on their own device. This list is the trust anchor:
 // it is written only from a QR code or the buyer's own typing, never from an email.

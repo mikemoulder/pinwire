@@ -22,7 +22,11 @@ export function Books({ cfg, onOpen }: { cfg: Config; onOpen: (fileNo: string) =
       pinwireFor(cfg)
         .overview(cfg.company)
         .then((x) => live && (setO(x), setErr(null)))
-        .catch((e) => live && setErr((e as Error).message.split("\n")[0]));
+        .catch((e) => {
+          console.warn("books", e);
+          const m = (e as Error).message.split("\n")[0];
+          live && setErr(/HTTP request failed|fetch|network|timed? ?out|429/i.test(m) ? "Arc did not answer just now. Trying again every 30 seconds." : m);
+        });
     load();
     const t = setInterval(load, 30_000);
     return () => ((live = false), clearInterval(t));

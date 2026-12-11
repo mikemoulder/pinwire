@@ -54,6 +54,8 @@ export interface PinwireConfig {
   registry: `0x${string}`;
   suiRpcUrl?: string;
   arcRpcUrl?: string;
+  /** Read endpoints tried only when `arcRpcUrl` (or the public default) fails, e.g. a same-origin relay. */
+  arcRpcFallbackUrls?: string[];
 }
 
 export interface VerifyResult {
@@ -85,7 +87,7 @@ export class Pinwire {
 
   constructor(readonly cfg: PinwireConfig) {
     this.morse = morseContext(cfg.sui, cfg.suiRpcUrl);
-    this.arc = arcContext(cfg.arc, cfg.registry, cfg.arcRpcUrl);
+    this.arc = arcContext(cfg.arc, cfg.registry, cfg.arcRpcUrl, cfg.arcRpcFallbackUrls);
   }
 
   // ── publisher API ──────────────────────────────────────────────────────────

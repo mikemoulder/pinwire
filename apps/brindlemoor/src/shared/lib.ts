@@ -25,7 +25,8 @@ export async function loadConfig(): Promise<Config> {
   const c = await baseConfig();
   if (!c.demoFiles?.length) return c;
   const open = await pinwireFor(c).firstOpen(c.company, c.demoFiles).catch(() => null);
-  return open ? { ...c, fileNo: open } : c;
+  // unread (the chain did not answer): offer the pool's first invoice, not the last one opened
+  return { ...c, fileNo: open ?? c.demoFiles[0] };
 }
 
 /** The sample emails are templates: {{FILE}} becomes the invoice the visitor is looking at. */
@@ -56,7 +57,8 @@ async function baseConfig(): Promise<Config> {
 }
 
 let pw: Pinwire | null = null;
-export const pinwireFor = (c: Config) => (pw ??= new Pinwire({ sui: c.sui, arc: c.arc, registry: c.registry }));
+// Arc first, directly; the same-origin read-only relay (functions/rpc) only when that fails
+export const pinwireFor = (c: Config) => (pw ??= new Pinwire({ sui: c.sui, arc: c.arc, registry: c.registry, arcRpcFallbackUrls: [`/rpc/${c.arc}`] }));
 
 /** Where buyers verify: Pinwire's own domain, never ours (a company site can be cloned). */
 export const PINWIRE_URL: string = import.meta.env.VITE_PINWIRE_URL ?? (import.meta.env.DEV ? "http://127.0.0.1:5190" : "https://pinwire.pages.dev");
