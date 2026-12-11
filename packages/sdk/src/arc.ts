@@ -22,12 +22,17 @@ export type ArcNetwork = "arc-testnet" | "arc-mainnet";
 
 export const ARC_USDC = "0x3600000000000000000000000000000000000000" as const;
 
+// Multicall3 at its canonical address; its bytecode is deployed on both Arc networks (checked
+// with eth_getCode). getFiles() batches the company view through it.
+const multicall3 = { address: "0xcA11bde05977b3631167028862bE2a173976CA11" as const, blockCreated: 0 };
+
 export const arcTestnet: Chain = defineChain({
   id: 5042002,
   name: "Arc Testnet",
   nativeCurrency: { name: "USDC", symbol: "USDC", decimals: 18 },
   rpcUrls: { default: { http: ["https://rpc.testnet.arc.io"] } },
   blockExplorers: { default: { name: "ArcScan", url: "https://explorer.testnet.arc.io" } },
+  contracts: { multicall3 },
   testnet: true,
 });
 
@@ -37,6 +42,7 @@ export const arcMainnet: Chain = defineChain({
   nativeCurrency: { name: "USDC", symbol: "USDC", decimals: 18 },
   rpcUrls: { default: { http: ["https://rpc.mainnet.arc.io"] } },
   blockExplorers: { default: { name: "ArcScan", url: "https://explorer.arc.io" } },
+  contracts: { multicall3 },
 });
 
 export const chainFor = (n: ArcNetwork): Chain => (n === "arc-mainnet" ? arcMainnet : arcTestnet);
@@ -181,7 +187,32 @@ export interface JournalEntry {
 
 /** Every pin, payee change, freeze and payment for a file, oldest first, in one call. */
 export async function getJournal(ctx: ArcCtx, payContract: `0x${string}`, fileNo: string): Promise<JournalEntry[]> {
-  const raw = (await ctx.public.readContract({ address: payContract, abi: PinnedPayAbi, functionName: "journal", args: [fileNo] })) as readonly {
+  return decodeJournal(await ctx.public.readContract({ address: payContract, abi: PinnedPayAbi, functionName: "journal", args: [fileNo] }));
+}
+
+/**
+ * Pin and journal for many files in one Multicall3 request. The company view reads every
+ * file at once, and Arc's public RPC answers 30+ parallel reads with 429s. A file whose read
+ * reverts comes back as null / [] rather than failing the whole batch.
+ */
+export async function getFiles(ctx: ArcCtx, payContract: `0x${string}`, fileNos: string[]): Promise<{ pin: PinState | null; journal: JournalEntry[] }[]> {
+  if (!fileNos.length) return [];
+  const res = await ctx.public.multicall({
+    allowFailure: true,
+    contracts: fileNos.flatMap((f) => [
+      { address: payContract, abi: PinnedPayAbi, functionName: "getPin", args: [f] } as const,
+      { address: payContract, abi: PinnedPayAbi, functionName: "journal", args: [f] } as const,
+    ]),
+  });
+  return fileNos.map((_, i) => {
+    const [p, j] = [res[2 * i], res[2 * i + 1]];
+    const pin = p.status === "success" ? (() => { const [active, pending] = p.result as unknown as [PinState["active"], PinState["pending"]]; return { active, pending }; })() : null;
+    return { pin, journal: j.status === "success" ? decodeJournal(j.result) : [] };
+  });
+}
+
+function decodeJournal(r: unknown): JournalEntry[] {
+  const raw = r as readonly {
     kind: number;
     at: bigint;
     revision: bigint;

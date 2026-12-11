@@ -17,6 +17,7 @@ import {
 import {
   arcContext,
   getCompany,
+  getFiles,
   getJournal,
   getPin,
   payContractInfo,
@@ -201,16 +202,12 @@ export class Pinwire {
       listEntryNames(this.morse, pub, COLLECTIONS.receipts),
     ]);
     const withReceipts = new Set(receiptNames);
-    const inputs = await Promise.all(
-      files.map(async (fileNo) => {
-        const [pin, journal, entry] = await Promise.all([
-          getPin(this.arc, company.payContract, fileNo).catch(() => null),
-          getJournal(this.arc, company.payContract, fileNo).catch(() => [] as JournalEntry[]),
-          withReceipts.has(fileNo) ? findEntry(this.morse, pub, COLLECTIONS.receipts, fileNo) : Promise.resolve(null),
-        ]);
-        return { fileNo, onWalrus: true, pin, journal, receipts: entry?.revisions.length ?? 0 };
-      }),
-    );
+    // Arc: every pin and journal in one Multicall3 request. Walrus: receipt entries a few at a time.
+    const [arc, receiptEntries] = await Promise.all([
+      getFiles(this.arc, company.payContract, files),
+      mapLimit(files, 4, (f) => (withReceipts.has(f) ? findEntry(this.morse, pub, COLLECTIONS.receipts, f) : Promise.resolve(null))),
+    ]);
+    const inputs = files.map((fileNo, i) => ({ fileNo, onWalrus: true, ...arc[i], receipts: receiptEntries[i]?.revisions.length ?? 0 }));
     return summarize(slug, inputs, now, Math.round(performance.now() - t0));
   }
 
@@ -339,4 +336,16 @@ export class Pinwire {
   }
 }
 
-
+/** Promise.all over `items`, with at most `limit` calls in flight; results keep input order. */
+async function mapLimit<T, R>(items: T[], limit: number, fn: (x: T) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
