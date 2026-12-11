@@ -235,23 +235,28 @@ function FileScreen({
   const [pay, setPay] = useState<Pay>({ kind: "idle" });
   const [now, setNow] = useState(Date.now());
   const emailRef = useRef<string | null>(null);
+  // Only the latest check may set the verdict: a slow first check that lands after an
+  // email check would otherwise wipe the email's result off the screen.
+  const seq = useRef(0);
 
   const run = useCallback(
     async (text: string | null, quiet = false) => {
+      const mine = ++seq.current;
       if (!quiet) setBusy(true);
       setErr(null);
       const t0 = performance.now();
       try {
         const r = await pinwire.verify({ company: f.company, fileNo: f.fileNo, pastedEmail: text ?? undefined });
+        if (mine !== seq.current) return;
         setV(r);
         setChecked(text);
         emailRef.current = text;
         if (!quiet) setMs(performance.now() - t0);
         onVerdict(keyOf(f), r.ok ? "safe" : "stop");
       } catch (e) {
-        setErr((e as Error).message);
+        if (mine === seq.current) setErr((e as Error).message);
       } finally {
-        setBusy(false);
+        if (mine === seq.current) setBusy(false);
       }
     },
     [f, onVerdict],
