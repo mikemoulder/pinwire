@@ -105,6 +105,7 @@ The SDK stays open, because adoption is what makes a payment email checkable. Pi
 - **Verified-company subscription.** The registry's verified flag is the product. Pinwire checks a title company against state licensing and insurance records, re-checks it yearly, and handles key recovery and disputes.
 - **Per-closing fee.** A few dollars a closing for the hosted Verify page, longer Walrus storage, receipts and alerts. The measured cost of a pin is under a cent (see Limitations).
 - **Integrations.** Pinwire inside the closing software title companies already use, licensed per seat.
+- **Insurer partnerships.** Title insurers and their agents carry the loss when closing funds are wired to a fraudster. A closing paid through a verified pin is a lower risk, so insurers can price that in and refer their agents to Pinwire.
 
 Pinwire never takes a cut of the payment and never holds it: that would put us in the middle, which is exactly what the design avoids.
 
